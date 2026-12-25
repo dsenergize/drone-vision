@@ -46,6 +46,8 @@ def main():
         s = torch.load(last, map_location=dev, weights_only=True)
         net.load_state_dict(s["net"]); opt.load_state_dict(s["opt"]); ema, step = s["ema"], s["step"]
         print("resumed at", step, flush=True)
+    if step >= min(a.steps, a.stop_after or a.steps):
+        print("nothing left to do"); return
     folders, weights = zip(*[(d.rsplit(":", 1) + ["1"])[:2] for d in a.data])
     names = {f: set(v) for f, v in json.load(open(a.split)).items()} if a.split else None
     ds = Tiles(folders, a.size, (a.steps - step) * a.batch, seed=step, names=names, weights=[float(w) for w in weights])
