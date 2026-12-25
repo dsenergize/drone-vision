@@ -70,7 +70,7 @@ def targets(polys, h, w, ignore_polys=()):
     return dict(hm=hm, mask=mask.astype(np.float32), reg=reg, w=wr, ignore=ign.astype(np.float32))
 
 
-def augment(rng, img, valid, polys, ignore, size, scale=(0.75, 1.35), perspective=0.0002):
+def augment(rng, img, valid, polys, ignore, size, scale=(0.6, 1.4), perspective=0.0002):
     """Random rotation, scale, flip, slight perspective, contrast, drop-outs. Returns a size x size crop."""
     h, w = img.shape[:2]
     s = np.exp(rng.uniform(np.log(scale[0]), np.log(scale[1])))
@@ -112,7 +112,7 @@ def augment(rng, img, valid, polys, ignore, size, scale=(0.75, 1.35), perspectiv
 class Tiles(torch.utils.data.Dataset):
     """Items on disk: <name>.npy image (float16/uint8) and <name>.json {polys, ignore}."""
 
-    def __init__(self, folders, size=384, length=None, seed=0, scale=(0.75, 1.35), names=None, weights=None):
+    def __init__(self, folders, size=384, length=None, seed=0, scale=(0.6, 1.4), names=None, weights=None):
         self.items, p = [], []
         for i, f in enumerate(folders):
             fs = sorted(Path(f).glob("*.json"))
