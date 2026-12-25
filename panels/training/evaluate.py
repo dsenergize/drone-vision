@@ -8,9 +8,9 @@ Counting rules
   (cut by the image border, labelled twice, ...) or is itself cut by the border
 * Sindos labels are axis-aligned boxes, so IoU there compares axis-aligned boxes
 * table correct: every labelled module of a table found, nothing extra, same rows and columns.
-  The real labels carry no table numbers; the reference numbering is computed from the labelled
-  outlines with the same lattice code, so it tests detection, not the lattice rules themselves.
-  The Ostrava rows were numbered by hand and do test the whole chain.
+  The real labels of Sindos and PVIS carry no table numbers; the reference follows from which
+  labelled outlines touch (reference_tables, separate from the tool's own code).
+  The Ostrava rows and the India tables were numbered by hand.
 """
 import argparse
 import json
@@ -73,19 +73,45 @@ def detections(net, ras):
     return detect.nms(np.concatenate(ds)), mask
 
 
-def reference_tables(polys, shape):
-    """Row, column and table of the labelled outlines."""
-    d = np.array([[*c, a, b, t, 0.9] for c, a, b, t in map(long_first, polys)])
-    s = pp.STRIDE
-    mask = np.zeros((shape[0] // s + 1, shape[1] // s + 1), np.uint8)
-    for q in polys:
-        cv2.fillConvexPoly(mask, np.round((np.asarray(q) / s - .5) * 16).astype(np.int32), 255, cv2.LINE_8, 4)
+def reference_tables(polys, shape=None, gap=0.17):
+    """Table, row and column of the labelled outlines, without any code of the tool itself.
+
+    Two outlines side by side with less than `gap` x the short side between them are neighbours;
+    neighbours form a table; rows and columns follow by counting steps from neighbour to neighbour.
+    """
+    from collections import deque
+    from scipy.spatial import cKDTree
+    from shapely.geometry import Polygon
+    q = np.array([[*c, a, b, t] for c, a, b, t in map(long_first, polys)])
+    shp = [Polygon(p) for p in polys]
+    nb = [[] for _ in polys]
+    for i, j in sorted(cKDTree(q[:, :2]).query_pairs(1.35 * q[:, 2].max())):
+        L, S = (q[i, 2:4] + q[j, 2:4]) / 2
+        t = q[i, 4]
+        if abs(np.sin(t - q[j, 4])) > 0.2 or shp[i].distance(shp[j]) > gap * S:
+            continue
+        v = q[j, :2] - q[i, :2]
+        a, b = v @ [np.cos(t), np.sin(t)], v @ [-np.sin(t), np.cos(t)]
+        if abs(a) > 0.7 * L and abs(b) < 0.4 * S:
+            step = (int(np.sign(a)), 0)
+        elif abs(b) > 0.7 * S and abs(a) < 0.3 * L:
+            step = (0, int(np.sign(b)))
+        else:
+            continue
+        turn = 1 if np.cos(t - q[j, 4]) > 0 else -1
+        nb[i].append((j, step, turn))
+        nb[j].append((i, (-step[0] * turn, -step[1] * turn), turn))
     tab, rc = np.full(len(polys), -1), np.zeros((len(polys), 2), int)
-    ts, _ = grid.build(d, mask, s)
-    for i, t in enumerate(ts):
-        k = ~t.recovered
-        for p, q, _ in M.match(t.corners[k], polys, 0.3):
-            tab[q], rc[q] = i, t.ij[k][p]
+    for r in range(len(polys)):
+        if tab[r] >= 0:
+            continue
+        tab[r], todo = r, deque([(r, 1)])
+        while todo:
+            i, f = todo.popleft()
+            for j, st, turn in nb[i]:
+                if tab[j] < 0:
+                    tab[j], rc[j] = r, rc[i] + np.array(st) * f
+                    todo.append((j, f * turn))
     return tab, rc
 
 

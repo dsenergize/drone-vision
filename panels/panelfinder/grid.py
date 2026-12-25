@@ -15,7 +15,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import breadth_first_order, connected_components, minimum_spanning_tree
 from scipy.spatial import cKDTree
 
-LINK_GAP = 0.28       # x S: largest gap between neighbours considered (about 0.3 m)
+LINK_GAP = 0.45       # x S: largest gap between neighbours considered (about 0.3 m)
 SPLIT_GAP = 0.12      # x S: a joint wider than the others by this much separates two tables
 FILL, FILL_REVIEW = 0.5, 0.25   # mask evidence for a module the detector missed
 
@@ -111,12 +111,18 @@ def lattice_indices(d, edges, n):
 
 
 class Surface:
-    """Smooth map from lattice coordinates to pixels: a plane plus locally averaged residuals."""
+    """Smooth map from lattice coordinates to pixels: a plane plus locally averaged residuals.
+
+    Long tables also get second-order terms, for the uneven scale of a tilted view or a warped mosaic.
+    """
 
     def __init__(self, ij, xy, w):
         self.ij, self.w = ij.astype(float), np.maximum(w, 0.05)
         self.o = self.ij.mean(0)
         self.missing_axis = [np.ptp(ij[:, k]) == 0 for k in (0, 1)]
+        span = np.ptp(ij, 0)
+        self.quad = [(a, b) for a, b in ((0, 0), (1, 1), (0, 1)) if len(ij) >= 12
+                     and (span[a] >= 5 if a == b else span.max() >= 5 and span.min() >= 1)]
         A = self._design(self.ij)
         ww = self.w.copy()
         for _ in range(4):
@@ -130,7 +136,8 @@ class Surface:
         self.local = len(ij) >= 12
 
     def _design(self, q):
-        return np.column_stack([np.ones(len(q)), q - self.o])
+        t = q - self.o
+        return np.column_stack([np.ones(len(q)), t] + [t[:, a] * t[:, b] for a, b in self.quad])
 
     def set_axis(self, k, vec):
         self.c[1 + k] = vec
@@ -194,11 +201,59 @@ def cell_mask(surface, ij, mask, stride, claimed=None):
     return v.reshape(len(ij), -1).mean(1)
 
 
-def outlines(f, cells, l, s):
-    """Outline of the fitted size around each lattice cell, never wider than the lattice step."""
-    steps = np.linalg.norm(f.c[1:3], axis=1)
-    off = np.array([(-1, -1), (1, -1), (1, 1), (-1, 1)]) * np.minimum([l, s], steps) / steps / 2
-    return f((np.asarray(cells, float)[:, None] + off[None]).reshape(-1, 2)).reshape(-1, 4, 2)
+class Size:
+    """Module size over a table: the median, or for long tables a gentle slope along the lattice."""
+
+    def __init__(self, ij, L, S):
+        y = np.log(np.column_stack([L, S]))
+        self.o, self.k = ij.mean(0), np.zeros((3, 2))
+        self.k[0] = np.median(y, 0)
+        use = [a for a in (0, 1) if np.ptp(ij[:, a]) >= 4] if len(ij) >= 8 else []
+        if use:
+            A = np.column_stack([np.ones(len(ij)), (ij - self.o)[:, use]])
+            w = np.ones(len(ij))
+            for _ in range(4):
+                c = np.linalg.lstsq(A * w[:, None], y * w[:, None], rcond=None)[0]
+                r = abs(y - A @ c).max(1)
+                w = np.sqrt(np.minimum(1, max(1.5 * np.median(r), 1e-3) / np.maximum(r, 1e-6)))
+            self.k[[0] + [a + 1 for a in use]] = c
+        self.stretch = np.ones(2)
+
+    def __call__(self, cells):
+        t = np.asarray(cells, float).reshape(-1, 2) - self.o
+        return np.exp(self.k[0] + t @ self.k[1:]) * self.stretch
+
+
+def outlines(f, cells, size):
+    """Outline of the local size around each lattice cell, never wider than the lattice step."""
+    cells = np.asarray(cells, float).reshape(-1, 2)
+    e = np.eye(2) / 2
+    steps = np.column_stack([np.linalg.norm(f(cells + e[a]) - f(cells - e[a]), axis=1) for a in (0, 1)])
+    half = np.minimum(size(cells) / np.maximum(steps, 1e-6), 1) / 2
+    off = np.array([(-1, -1), (1, -1), (1, 1), (-1, 1)])[None] * half[:, None]
+    return f((cells[:, None] + off).reshape(-1, 2)).reshape(-1, 4, 2)
+
+
+def close_joints(f, ij, size, mask, stride):
+    """Stretch the modules of a table to its lattice step where the mask shows no gap between them.
+
+    On sites unlike the training data the network can be right about the centres and still draw
+    every module too small. The regular step and an unbroken mask across the joints reveal that.
+    """
+    have = {tuple(q) for q in ij}
+    for ax in (0, 1):
+        e = np.eye(2)[ax]
+        a = np.array([q for q in ij if (q[0] + int(e[0]), q[1] + int(e[1])) in have], float)
+        if len(a) < 2:
+            continue
+        step = np.linalg.norm(f(a + e) - f(a), axis=1)
+        gap = np.median(step / size(a + e / 2)[:, ax])
+        if gap < 1.03:
+            continue
+        o = np.eye(2)[1 - ax]
+        v = np.median([sample(mask, f(a + e / 2 + o * t), stride) for t in (-.25, 0, .25)], 0)
+        if np.median(v) > 0.5:
+            size.stretch[ax] = min(gap * 0.99, 1.6)
 
 
 def fit(d, ij, L, S):
@@ -225,21 +280,32 @@ def dedupe(ij, score):
     return np.sort(order[first])
 
 
-def split_joints(d, ij, L, S):
-    """Labels that separate two tables joined across an unusually wide joint."""
+def split_joints(d, ij, L, S, mask=None, stride=2):
+    """Labels that separate two tables joined across an unusually wide joint.
+
+    L and S are the local sizes at each detection. A joint fully covered by the mask is closed,
+    however small the outlines are drawn."""
     lab = np.zeros(len(ij), int)
+    s0 = float(np.median(S))
     for ax, size in ((0, L), (1, S)):
         look = {tuple(q): k for k, q in enumerate(ij)}
         joints = {}
         for q, k in look.items():
             n = look.get((q[0] + (ax == 0), q[1] + (ax == 1)))
             if n is not None:
-                joints.setdefault(q[ax], []).append(np.linalg.norm(d[n, :2] - d[k, :2]) - size)
+                joints.setdefault(q[ax], []).append((np.linalg.norm(d[n, :2] - d[k, :2]) - (size[n] + size[k]) / 2, k, n))
         if not joints:
             continue
-        g = {k: np.median(v) / S for k, v in joints.items()}
+        for q, v in joints.items():
+            w = np.array([x[0] for x in v]) / s0
+            if mask is not None and np.median(w) > SPLIT_GAP:
+                c = np.array([(d[a, :2] + d[b, :2]) / 2 for _, a, b in v])
+                if np.median(sample(mask, c, stride)) > 0.6:
+                    w = w - np.median(w) + min(np.median(w), 0.04)
+            joints[q] = w
+        g = {k: np.median(v) for k, v in joints.items()}
         vals = np.array(list(g.values()))
-        single = np.concatenate([np.array(v) / S - g[k] for k, v in joints.items() if len(v) > 1] or [vals - np.median(vals)])
+        single = np.concatenate([v - g[k] for k, v in joints.items() if len(v) > 1] or [vals - np.median(vals)])
         noise = 1.48 * np.median(abs(single)) if len(single) >= 5 else 0.0
         base = np.median(vals) if len(vals) >= 3 else min(vals.min(), 0.04)
         for k in sorted(g):
@@ -266,7 +332,7 @@ def build(d, mask, stride, weak=0.3):
         for c in range(comp.max() + 1):
             k = np.nonzero(comp == c)[0]
             k = k[dedupe(ij[k], d[idx[k], 5])]
-            lab = split_joints(d[idx[k]], ij[k], np.median(L[idx[k]]), np.median(S[idx[k]]))
+            lab = split_joints(d[idx[k]], ij[k], L[idx[k]], S[idx[k]], mask, stride)
             for t in np.unique(lab):
                 kk = k[lab == t]
                 groups.append((idx[kk], ij[kk] - ij[kk].min(0)))
@@ -286,8 +352,10 @@ def build(d, mask, stride, weak=0.3):
                 break
             k, ij = k[ok], ij[ok]
         if ok.any():
-            claimed.add(outlines(f, ij, l, s))
-            drafts.append((k, ij, l, s, f))
+            size = Size(ij, L[k], S[k])
+            close_joints(f, ij, size, mask, stride)
+            claimed.add(outlines(f, ij, size))
+            drafts.append((k, ij, size, s, f))
             used[k] = True
     tables = []
     free = cKDTree(d[:, :2])
@@ -434,7 +502,7 @@ def _bridge_absent(groups, d, L, S):
     return [(np.array(k), ij) for k, ij in data.values()], flags
 
 
-def _complete(d, k, ij, l, s, f, mask, stride, claimed, used, free, gap_ends=()):
+def _complete(d, k, ij, size, s, f, mask, stride, claimed, used, free, gap_ends=()):
     """Fit the lattice, recover missed modules inside it and beyond its edges."""
     score = {tuple(q): float(d[i, 5]) for q, i in zip(ij, k)}
     recovered, reasons, empty = {}, {}, []
@@ -451,7 +519,7 @@ def _complete(d, k, ij, l, s, f, mask, stride, claimed, used, free, gap_ends=())
             if ev < (FILL if grow else FILL_REVIEW):
                 continue
             recovered[c] = sc
-            claimed.add(outlines(f, [c], l, s))
+            claimed.add(outlines(f, [c], size))
             for i in near:
                 used[i] = True
             n += 1
@@ -471,7 +539,7 @@ def _complete(d, k, ij, l, s, f, mask, stride, claimed, used, free, gap_ends=())
     sc = np.array(list(score.values()) + list(recovered.values()))[order]
     rec = np.array([False] * len(score) + [True] * len(recovered))[order]
     m = cell_mask(f, cells, mask, stride)
-    corners = outlines(f, cells, l, s)
+    corners = outlines(f, cells, size)
     res = float(np.median(np.linalg.norm(f(ij) - d[k, :2], axis=1)) / s)
     have = {tuple(c) for c in cells}
     # outside edges: half-covered neighbours mean the lattice may be shifted or a module cut
@@ -500,5 +568,5 @@ def _complete(d, k, ij, l, s, f, mask, stride, claimed, used, free, gap_ends=())
     holes = [(a, b) for a in rows for b in cols if (a, b) not in have and
              ((rows[a] and min(rows[a]) < b < max(rows[a])) or (cols[b] and min(cols[b]) < a < max(cols[b])))]
     if holes:
-        empty = list(outlines(f, holes, l, s))
+        empty = list(outlines(f, holes, size))
     return Table(cells, f(cells), corners, sc, m, rec, review, f.c[1:3].copy(), res, empty)
