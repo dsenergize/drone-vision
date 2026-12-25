@@ -183,7 +183,8 @@ def run(a):
                        radiometric=reader.radiometric if cam.photos[0].kind == "thermal" else None)
         section["position_error"] = quick.estimated_error(cam, section, len(used))
         if poses is not None and checks:
-            found = measure_points(out, cam, reader, checks, poses, lens, surface)
+            found = measure_points(out, cam, reader, checks, poses, lens, surface,
+                                   solved=not accurate)
             section["position_error"]["check_points"] = found
             section["position_error"]["measured"] = found["found"] > 0
         problems = check_cog(out)

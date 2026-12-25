@@ -38,7 +38,7 @@ def groups(n, ties):
     return np.array([root(i) for i in range(n)])
 
 
-def build_tracks(pairs, points, size):
+def build_tracks(pairs, points, size, thin=True):
     """Join pair matches into tracks. pairs: [(i, j, index array (m, 2))].
 
     Returns observations (track, photo, x, y). A track seen twice in one photo is wrong.
@@ -59,6 +59,8 @@ def build_tracks(pairs, points, size):
     used, photo, track = used[keep], photo[keep], track[keep]
     _, track, length = np.unique(track, return_inverse=True, return_counts=True)
     xy = np.concatenate(points)[used]
+    if not thin:
+        return track, photo, xy.astype(float)
     # Longest tracks first in every cell of every photo; a chosen track is kept everywhere.
     cell = (np.clip(xy[:, 0] / size[0] * CELLS, 0, CELLS - 1).astype(int)
             + CELLS * np.clip(xy[:, 1] / size[1] * CELLS, 0, CELLS - 1).astype(int))
@@ -204,6 +206,23 @@ class Bundle:
         return poses, g, X
 
 
+def dense_surface(prior, sigma, focal, size, work_px, pairs, points, poses, g):
+    """Height map from every matched point, with the cameras already solved."""
+    b = Bundle(prior, sigma, focal, size, sigma_px=work_px)
+    b.set_points(*build_tracks(pairs, points, size, thin=False))
+    X = b.triangulate(poses, g)
+    r = np.linalg.norm(b.residual(poses, g, X), axis=1)
+    worst = np.zeros(b.n)
+    np.maximum.at(worst, b.track, r)
+    # A height needs the two viewing directions to differ enough.
+    lo, hi = np.full((b.n, 2), np.inf), np.full((b.n, 2), -np.inf)
+    np.minimum.at(lo, b.track, poses[b.photo, :2])
+    np.maximum.at(hi, b.track, poses[b.photo, :2])
+    wide = np.linalg.norm(hi - lo, axis=1) > 0.12 * float(np.median(prior[:, 2]))
+    ok = (worst < 3 * work_px) & wide & np.isfinite(X).all(1)
+    return Surface.from_points(X[ok]) if ok.sum() >= 30 else None
+
+
 def pair_errors(poses, lens, size, surface, pairs, points, height_play=1.2):
     """How far each pair's matches disagree on the ground, in metres, beyond what a height
     of `height_play` metres above or below the surface explains."""
@@ -273,6 +292,8 @@ def adjust(prior, sigma, focal, size, results, points, gcps=(), work_px=1.0, log
         cut = max(limit, 0.4 * e.max()) if step < 3 else limit
         dropped += int((e > cut).sum())
         pairs = [p for p, v in zip(pairs, e) if v <= cut]
+    if pairs and X is not None:
+        surface = dense_surface(prior, sigma, focal, size, work_px, pairs, points, poses, g) or surface
     log(f"  adjustment: {len(pairs)} pairs used, {dropped} set aside")
     seen = bundle is not None and X is not None
     res = np.linalg.norm(bundle.residual(poses, g, X), axis=1) if seen else np.zeros(0)

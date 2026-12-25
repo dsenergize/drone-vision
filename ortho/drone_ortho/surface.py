@@ -16,7 +16,7 @@ class Surface:
         return cls(0.0, 0.0, 1.0, np.full((1, 1), z))
 
     @classmethod
-    def from_points(cls, pts, cell=3.0, margin=40.0):
+    def from_points(cls, pts, cell=2.0, margin=40.0):
         """Height of the taller points near each cell, smoothed; holes take the nearest value.
 
         Taller, because the panels are what must be in the right place, not the grass below.

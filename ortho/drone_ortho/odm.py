@@ -27,8 +27,9 @@ KELVIN_STEP = 0.01
 
 
 def split_size(memory_gb, megapixels):
-    """Photos per part. See README: measured on 18 to 20 megapixel photos at 4 GB."""
-    return max(20, int(20 * memory_gb * min(2.0, 20 / max(megapixels, 1))))
+    """Photos per part. 77 photos of 18 megapixels peaked at 3.5 GB, and ODM adds overlap to
+    every part, so 40 at 4 GB leaves room. OpenDroneMap's own table says the same."""
+    return max(20, int(10 * memory_gb * min(2.0, 20 / max(megapixels, 1))))
 
 
 def docker_ready(image):
@@ -165,12 +166,14 @@ def _used(project):
     return used
 
 
-def convert(src, out, radiometric, tags, opts):
+def convert(src, out, radiometric, tags, crs, opts):
     """ODM's orthophoto to this project's mosaic format, a tile at a time."""
     part = out + ".part.tif"
     with gdal_env(opts.max_memory_gb, opts.threads), rasterio.open(src) as s:
         alpha = s.count if s.count in (2, 4) else None
-        prof = dict(driver="GTiff", width=s.width, height=s.height, crs=s.crs, transform=s.transform,
+        # ODM writes the same system in an older notation; keep one notation for all mosaics.
+        crs = crs if s.crs.to_epsg() == crs.to_epsg() else s.crs
+        prof = dict(driver="GTiff", width=s.width, height=s.height, crs=crs, transform=s.transform,
                     tiled=True, blockxsize=BLOCK, blockysize=BLOCK, compress="DEFLATE",
                     BIGTIFF="IF_SAFER", SPARSE_OK=True)
         prof.update(dict(count=1, dtype="float32", nodata=NODATA) if radiometric else
@@ -228,7 +231,7 @@ def run_camera(cam, reader, crs, out, work, opts, gsd, overlap_m, points, log):
         tags["RADIOMETRIC"] = "YES" if reader.radiometric else "NO"
         if reader.radiometric:
             tags["UNITS"] = "degC"
-    convert(ortho, out, reader.radiometric, tags, opts)
+    convert(ortho, out, reader.radiometric, tags, crs, opts)
     used = _used(project)
     stem = lambda n: os.path.splitext(n)[0]
     placed = {stem(u) for u in used}

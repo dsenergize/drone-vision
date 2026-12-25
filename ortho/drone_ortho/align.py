@@ -152,7 +152,8 @@ def align(rgb_path, th_path, memory_gb, threads, reach_m=6.0):
             move, check = Affine.translation(overall["dx"], overall["dy"]), rows
         transform = move * th.transform
         profile, tags, crs = th.profile, th.tags(), th.crs
-        w, h, res = th.width, th.height, th.res[0]
+        w, h, (res, res_y) = th.width, th.height, th.res
+        mid = (th.bounds.left + th.bounds.right) / 2, (th.bounds.bottom + th.bounds.top) / 2
         turned = max(abs(move.b), abs(move.a - 1)) * max(w, h) * res > 0.5 * res
         px = [transform * p for p in ((0, 0), (w, 0), (w, h), (0, h))]
     tmp = th_path + ".align.tif"
@@ -165,13 +166,13 @@ def align(rgb_path, th_path, memory_gb, threads, reach_m=6.0):
             profile.update(photometric="RGB", alpha="YES")
         with gdal_env(memory_gb, threads), rasterio.open(th_path) as th:
             if turned:
-                grid = Affine(res, 0, min(xs), 0, -res, max(ys))
-                nw, nh = math.ceil((max(xs) - min(xs)) / res), math.ceil((max(ys) - min(ys)) / res)
+                grid = Affine(res, 0, min(xs), 0, -res_y, max(ys))
+                nw, nh = math.ceil((max(xs) - min(xs)) / res), math.ceil((max(ys) - min(ys)) / res_y)
                 src = WarpedVRT(th, crs=crs, transform=grid, width=nw, height=nh, src_crs=crs,
                                 src_transform=transform, resampling=Resampling.bilinear,
                                 warp_mem_limit=64)
             else:  # a pure shift needs no resampling, so every value stays exactly as it was
-                grid, nw, nh, src = Affine(res, 0, transform.c, 0, -res, transform.f), w, h, th
+                grid, nw, nh, src = Affine(res, 0, transform.c, 0, -res_y, transform.f), w, h, th
             with rasterio.open(tmp, "w", width=nw, height=nh, transform=grid, **profile) as dst:
                 for r in range(0, nh, 4 * BLOCK):
                     for c in range(0, nw, 4 * BLOCK):
@@ -184,7 +185,6 @@ def align(rgb_path, th_path, memory_gb, threads, reach_m=6.0):
     finally:
         if os.path.exists(tmp):
             os.unlink(tmp)
-    mid = (th.bounds.left + th.bounds.right) / 2, (th.bounds.bottom + th.bounds.top) / 2
     moved = move * mid
     out["shift_applied_m"] = [round(moved[0] - mid[0], 3), round(moved[1] - mid[1], 3)]
     out["turned_or_scaled"] = bool(turned)
