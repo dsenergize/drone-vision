@@ -56,6 +56,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("zip"); ap.add_argument("out")
     ap.add_argument("--per-image", type=int, default=2)
+    ap.add_argument("--random", type=int, default=0, help="extra crops anywhere in the image, for background")
     ap.add_argument("--every", type=int, default=1)
     ap.add_argument("--max-skew", type=float, default=0.3, help="skip oblique views; 0 is straight down")
     ap.add_argument("--whole", action="store_true")
@@ -102,6 +103,9 @@ def main():
             for _ in range(a.per_image):
                 c = good[rng.integers(len(good))].mean(0) + rng.uniform(-220, 220, 2)
                 x0, y0 = (int(np.clip(c[i] - 320, 0, max(0, (W, H)[i] - 640))) for i in (0, 1))
+                boxes.append((x0, y0, min(W, x0 + 640), min(H, y0 + 640)))
+            for _ in range(a.random):
+                x0, y0 = int(rng.uniform(0, max(1, W - 640))), int(rng.uniform(0, max(1, H - 640)))
                 boxes.append((x0, y0, min(W, x0 + 640), min(H, y0 + 640)))
         for b, (x0, y0, x1, y1) in enumerate(boxes):
             o = np.array([x0, y0])
