@@ -1,0 +1,31 @@
+{
+ "name": "open-thermal",
+ "classes": [
+  "No-Anomaly",
+  "Cell",
+  "Cell-Multi",
+  "Cracking",
+  "Diode",
+  "Diode-Multi",
+  "Hot-Spot",
+  "Hot-Spot-Multi",
+  "Offline-Module",
+  "Shadowing",
+  "Soiling",
+  "Vegetation"
+ ],
+ "input": "crops: float32 (N,1,40,24), long side vertical, any grey scale",
+ "trained_on": [
+  "test"
+ ],
+ "trained_fault_rate": 0.5,
+ "temperature": 0.6218850564650201,
+ "thresholds": {
+  "normal_below": 0.0794990062713623,
+  "fault_above": 0.9917269945144653,
+  "type_above": 0.9615166187286377,
+  "recall995": 0.06790304183959961
+ },
+ "thresholds_chosen_on": "validation part of InfraredSolarModules",
+ "networks": 1
+}

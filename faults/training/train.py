@@ -16,12 +16,18 @@ import torch.nn.functional as F
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from nets import Baseline, Lite0, Normalise, SmallRes  # noqa: E402
 
+SMALL = dict(net="small", w=32, epochs=45, lr=3e-3, aug=True, gain=0.2, smooth=0.05, balance=0.5, mixup=0.2, bs=128, sources=["ism"])
 CONFIGS = {
-    "baseline": dict(net="baseline", norm="fixed", epochs=25, lr=1e-3, aug=False, smooth=0.0, balance=0.0, mixup=0.0, bs=128),
-    "small": dict(net="small", w=32, norm="fixed", epochs=45, lr=3e-3, aug=True, smooth=0.05, balance=0.5, mixup=0.2, bs=128),
-    "small_median": dict(net="small", w=32, norm="median", epochs=45, lr=3e-3, aug=True, smooth=0.05, balance=0.5, mixup=0.2, bs=128),
-    "small_robust": dict(net="small", w=32, norm="robust", epochs=45, lr=3e-3, aug=True, smooth=0.05, balance=0.5, mixup=0.2, bs=128),
-    "lite0": dict(net="lite0", norm="fixed", epochs=14, lr=1e-3, aug=True, smooth=0.05, balance=0.5, mixup=0.2, bs=64),
+    # on InfraredSolarModules only
+    "baseline": dict(net="baseline", norm="fixed", epochs=25, lr=1e-3, aug=False, smooth=0.0, balance=0.0, mixup=0.0, bs=128, sources=["ism"]),
+    "small": dict(SMALL, norm="fixed"),
+    "small_median": dict(SMALL, norm="median"),
+    "small_robust": dict(SMALL, norm="robust", gain=0.5),
+    # the two tracks
+    "open": dict(SMALL, norm="robust", gain=0.5, epochs=36, sources=["ism", "tn19"]),
+    "research": dict(SMALL, norm="robust", gain=0.5, epochs=36, sources=["ism", "tn19", "pvf10"]),
+    # ImageNet start, slower
+    "lite0": dict(net="lite0", norm="robust", gain=0.5, epochs=14, lr=1e-3, aug=True, smooth=0.05, balance=0.5, mixup=0.2, bs=64, sources=["ism", "tn19"]),
 }
 
 
@@ -33,7 +39,7 @@ def build(cfg, pretrained=True):
     return Lite0(pretrained=pretrained)
 
 
-def augment(x):
+def augment(x, gain_sd=0.2, top=255.0):
     n = len(x)
     for dim in (2, 3):
         m = torch.rand(n) < 0.5
@@ -44,9 +50,9 @@ def augment(x):
     r, c = torch.arange(40)[None] + dy[:, None], torch.arange(24)[None] + dx[:, None]
     x = x[torch.arange(n)[:, None, None], 0, r[:, :, None], c[:, None, :]][:, None]
     mean = x.mean((2, 3), keepdim=True)
-    gain = torch.exp(torch.randn(n, 1, 1, 1) * 0.2)
+    gain = torch.exp(torch.randn(n, 1, 1, 1) * gain_sd)
     x = (x - mean) * gain + mean + torch.randn(n, 1, 1, 1) * 10
-    return (x + torch.randn_like(x) * 2 * torch.rand(n, 1, 1, 1)).clamp(0, 255)
+    return (x + torch.randn_like(x) * 2 * torch.rand(n, 1, 1, 1)).clamp(0, top)
 
 
 def predict(model, x):
@@ -69,11 +75,15 @@ def main():
         cfg["epochs"] = a.epochs
     torch.set_num_threads(a.threads)
     torch.manual_seed(a.seed)
-    d = np.load(Path(a.work) / "split.npz")
-    x = torch.from_numpy(d["x"]).float()[:, None]
-    y = torch.from_numpy(d["y"]).long()
-    tr, va = torch.from_numpy(d["split"] == "train"), torch.from_numpy(d["split"] == "val")
-    xt, yt, xv, yv = x[tr], y[tr], x[va], y[va]
+    d, v = np.load(Path(a.work) / "train_all.npz"), np.load(Path(a.work) / "val_all.npz")
+    keep, vkeep = np.isin(d["src"], cfg["sources"]), v["src"] == "ism"
+    if missing := set(cfg["sources"]) - set(np.unique(d["src"])):
+        raise SystemExit(f"train_all.npz lacks {missing}; run sources.py with that dataset")
+    top = 255.0 if cfg["sources"] == ["ism"] else 2000.0
+    xt = torch.from_numpy(d["x"][keep].astype("f4"))[:, None]
+    yt = torch.from_numpy(d["y"][keep]).long()
+    xv = torch.from_numpy(v["x"][vkeep].astype("f4"))[:, None]
+    yv = torch.from_numpy(v["y"][vkeep]).long()
     model = torch.nn.Sequential(Normalise(cfg["norm"]), build(cfg)).to(memory_format=torch.channels_last)
     decay = [q for q in model.parameters() if q.ndim > 1]
     rest = [q for q in model.parameters() if q.ndim <= 1]
@@ -103,7 +113,7 @@ def main():
             b = perm[k * cfg["bs"]:(k + 1) * cfg["bs"]]
             xb, yb = xt[b], yt[b]
             if cfg["aug"]:
-                xb = augment(xb.clone())
+                xb = augment(xb.clone(), cfg["gain"], top)
             lam, yb2 = 1.0, yb
             if cfg["mixup"]:
                 lam = float(torch.distributions.Beta(cfg["mixup"], cfg["mixup"]).sample())

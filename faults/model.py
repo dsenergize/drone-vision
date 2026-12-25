@@ -20,6 +20,16 @@ FAMILY = {"hot_cell": "cell", "hot_cells_multiple": "cell", "hot_spot": "cell", 
           "module_offline": "module", "string_offline": "module"}
 
 
+NOISE = 7.4      # typical noise inside a normal InfraredSolarModules crop, in grey levels
+
+
+def to_grey(crops, ref, noise):
+    """Temperatures or raw greys -> the scale used in training: reference level
+    at 155 and the noise of a typical panel of this mosaic at NOISE."""
+    ref = np.asarray(ref, "f4").reshape(-1, 1, 1)
+    return np.clip(155 + (np.asarray(crops, "f4") - ref) * (NOISE / max(float(noise), 1e-3)), 0, 2000)
+
+
 class ThermalModel:
     def __init__(self, name="open-thermal", threads=3, gpu=False):
         import onnxruntime as ort

@@ -155,7 +155,8 @@ class Mosaic:
         n = [len(p.ring) for p in panels]
         pts = np.concatenate([p.ring for p in panels])
         x, y = warp_xy("EPSG:4326", self.crs, pts[:, 0], pts[:, 1])
-        px = np.stack(self.inv * (np.asarray(x), np.asarray(y)), 1)
+        x, y, t = np.asarray(x), np.asarray(y), self.inv
+        px = np.stack([t.a * x + t.b * y + t.c, t.d * x + t.e * y + t.f], 1)
         return [order_corners(q) for q in np.split(px, np.cumsum(n)[:-1])]
 
     def plan(self, corners, chunk=400):

@@ -10,10 +10,10 @@ def _cdf(k, n, p):
     """P(X <= k) for a binomial, summed in logs."""
     if k < 0:
         return 0.0
-    if p <= 0:
+    if p <= 0 or k >= n:
         return 1.0
     if p >= 1:
-        return float(k >= n)
+        return 0.0
     i = np.arange(0, k + 1)
     lg = np.array([math.lgamma(n + 1) - math.lgamma(a + 1) - math.lgamma(n - a + 1) for a in i])
     return float(min(1.0, np.exp(lg + i * math.log(p) + (n - i) * math.log1p(-p)).sum()))

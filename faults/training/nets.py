@@ -84,4 +84,4 @@ class Normalise(nn.Module):
         if self.mode == "median":
             return (x - med) / 20.0
         half = (top[:, n * 15 // 100] - top[:, -1])[:, None, None, None] / 2
-        return (x - med) / (half + 2.0)
+        return ((x - med) / (half + 2.0)).clamp(-10, 10)

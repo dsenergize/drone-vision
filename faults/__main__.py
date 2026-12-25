@@ -34,10 +34,9 @@ import numpy as np
 from . import __version__, neighbours, resolution, rgb
 from .decide import decide, severity
 from .extract import Mosaic, bilinear_corners, read_panels
-from .model import ThermalModel
+from .model import ThermalModel, to_grey
 
 IMAGES = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp"}
-GREY_PER_KELVIN = 5.0       # only matters to models that keep contrast
 
 
 def rss_gb():
@@ -109,12 +108,6 @@ def extract_all(mosaic, corners, work, tag, a, keep):
     return data, share
 
 
-def to_grey(crops, ref, radiometric, unit):
-    """Temperatures or raw greys -> the grey scale the model was trained on."""
-    k = GREY_PER_KELVIN if radiometric else 7.4 / max(unit, 1e-3)
-    return np.clip(155 + (crops - ref[:, None, None]) * k, 0, 255)
-
-
 def run_mosaic(a, out):
     panels = read_panels(a.panels)
     if not panels:
@@ -162,7 +155,8 @@ def run_mosaic(a, out):
         ok = share >= 0.95
         crops[ok] = np.where(np.isfinite(crops[ok]), crops[ok], np.nanmedian(crops[ok], axis=(1, 2), keepdims=True))
         xy = np.array([c.mean(0) for c in corners]) * m.gsd_cm / 100
-        unit = 1.0 if m.radiometric else neighbours.noise_unit(crops[ok])
+        noise = neighbours.noise_unit(crops[ok])
+        unit = 1.0 if m.radiometric else noise
         found, ref, used = neighbours.compare(crops, ok, tables, rows, cols, xy, unit)
         level = np.where(np.isfinite(ref), ref * unit, 0)
         model = ThermalModel(a.model, a.threads, a.gpu)
@@ -170,7 +164,7 @@ def run_mosaic(a, out):
         probs = np.zeros((n, len(model.classes)), "f4")
         for s in range(0, len(idx), 4096):
             j = idx[s:s + 4096]
-            probs[j] = model(to_grey(crops[j], level[j], m.radiometric, unit))
+            probs[j] = model(to_grey(crops[j], level[j], noise))
         for i in range(n):
             if not ok[i]:
                 records[i]["thermal"] = f"only {share[i]:.0%} of the panel is in the mosaic"
@@ -210,7 +204,8 @@ def geo_corners(m, corners):
     """Ordered pixel corners back to WGS84, so boxes inside a panel can be placed."""
     from rasterio.warp import transform as warp_xy
     c = np.concatenate(corners)
-    x, y = ~m.inv * (c[:, 0], c[:, 1])
+    t = ~m.inv
+    x, y = t.a * c[:, 0] + t.b * c[:, 1] + t.c, t.d * c[:, 0] + t.e * c[:, 1] + t.f
     lon, lat = warp_xy(m.crs, "EPSG:4326", x, y)
     return np.stack([lon, lat], 1).reshape(-1, 4, 2)
 
@@ -265,6 +260,7 @@ def run_crops(a):
         if not keep:
             continue
         x = np.stack(crops)
+        x = to_grey(x, np.median(x, axis=(1, 2)), neighbours.noise_unit(x))
         for f, p in zip(keep, model(x)):
             d = decide(p, model, None, 0, {}, a.fault_rate, crops_only=True)
             pid = str(f.relative_to(root))
