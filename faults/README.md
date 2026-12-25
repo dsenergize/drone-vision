@@ -117,6 +117,11 @@ Annotators drew a box around each faulty module in 3,000 thermal frames. `traini
 outward from those boxes to get the unlabelled, normal panels, which also gives each panel its real neighbours in
 degrees C. Things to know:
 
+- The first version cut faulty panels from the drawn boxes and normal ones from grown outlines. A network can tell such
+  cuts apart without looking at the fault, on every plant. Now both are placed from a neighbour in the same way, and the
+  networks were trained again. On validation the difference was small (AUC 0.9968 before, 0.9962 after, same network).
+  A labelled panel that cannot be placed from a neighbour is left out. That costs plant BIM2 76 of its 125 faulty
+  panels, so its numbers rest on 49. TT loses 2 of 412, TNDL none.
 - Labels were made by eye. On the TN19 training frames we checked, half of the "single hot spot" panels were at most
   1.2 K warmer than their neighbours, far below what IEC TS 62446-3 lists as a heated cell.
 - Frames were picked because they hold a fault, so fault rates there are not real ones. The same panel can appear in
