@@ -37,7 +37,8 @@ Training never runs on this machine.
 ## Rules
 
 - Small models only: exported to ONNX, runnable without PyTorch, able to run on a CPU.
-- Only datasets, code and weights whose licences allow commercial use. Each one is listed with its licence.
+- The current goal is research: find out how accurate this can be. Published datasets with non-commercial or research-only licences may be used for that. Every dataset, code base and set of weights is listed with its licence.
+- Two tracks, reported side by side. **open**: trained only on data that allows commercial use. **research**: trained on everything. Research models are named `research-*`, are not for commercial use, and their weights are not published here.
 - Accuracy is reported only as measured on held-out images, split by site or flight, with counts and confidence intervals. The target is 99.5%; it is not a claim.
 - "Unsure" is a valid answer. A finding the model is not sure of is marked `needs_review`.
 - No datasets, customer data or secrets in this repository. It is public.
