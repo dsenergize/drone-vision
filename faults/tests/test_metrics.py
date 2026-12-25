@@ -25,3 +25,13 @@ def test_selective_thresholds_keep_the_target():
 
 def test_always_normal_is_shown_next_to_the_result():
     assert m.at_rate(.9, .1, .02)["always_normal_accuracy"] == .98
+
+
+def test_mosaic_thresholds_hold_at_the_assumed_fault_rate():
+    rng = np.random.default_rng(1)
+    f = rng.random(20000) < .1
+    p = np.where(f, rng.beta(6, 1.2, 20000), rng.beta(1, 9, 20000))
+    lo, hi = m.mosaic_thresholds(p, f)
+    miss, clear = (p[f] <= lo).mean() * .02, (p[~f] <= lo).mean() * .98
+    hit, false = (p[f] >= hi).mean() * .02, (p[~f] >= hi).mean() * .98
+    assert clear / (miss + clear) >= .999 and hit / (hit + false) >= .9 and lo < hi

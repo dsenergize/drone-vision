@@ -86,11 +86,17 @@ def main():
     acc = np.cumsum(good[q][order]) / np.arange(1, q.sum() + 1)
     k = np.nonzero(acc >= .95)[0]
     type_above = float(sure[q][order][k.max()]) if len(k) else 1.01
+    tn = src == "tn19"
+    # the tool sees whole mosaics, so all normal panels of the TN19 validation frames count here
+    lo2, hi2 = M.mosaic_thresholds(pf[tn], fault[tn])
     meta = dict(name=a.name, classes=CLASSES, input="crops: float32 (N,1,40,24), long side vertical, any grey scale",
                 trained_on=a.data, trained_fault_rate=.5, temperature=t,
                 thresholds=dict(normal_below=low, fault_above=high, type_above=type_above,
                                 recall995=M.recall_threshold(pf[main_src], fault[main_src])),
-                thresholds_chosen_on="validation part of InfraredSolarModules", networks=len(a.runs))
+                thresholds_mosaic=dict(normal_below=lo2, fault_above=hi2, type_above=type_above,
+                                       recall995=M.recall_threshold(pf[tn], fault[tn])),
+                thresholds_chosen_on=dict(thresholds="validation part of InfraredSolarModules",
+                                          thresholds_mosaic="validation frames of plant TN19, for a 2% fault rate"), networks=len(a.runs))
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     f = out / f"{a.name}.onnx"
@@ -101,7 +107,7 @@ def main():
     s = ort.InferenceSession(str(f), providers=["CPUExecutionProvider"])
     got = s.run(None, {"crops": x[:64, None].astype("f4")})[0]
     diff = float(np.abs(got - p[:64]).max())
-    print(json.dumps(dict(size_mb=round(f.stat().st_size / 1e6, 2), max_difference_to_torch=diff, **meta["thresholds"], temperature=t)))
+    print(json.dumps(dict(size_mb=round(f.stat().st_size / 1e6, 2), max_difference_to_torch=diff, crops=meta["thresholds"], mosaic=meta["thresholds_mosaic"], temperature=t)))
     if diff > 1e-3:
         raise SystemExit("the ONNX file does not match the network")
 

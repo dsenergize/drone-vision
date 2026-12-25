@@ -78,6 +78,28 @@ def selective_thresholds(p, fault, target=TARGET):
     return low, high
 
 
+def mosaic_thresholds(p, fault, rate=0.02, npv=0.999, precision=0.90):
+    """Limits for whole mosaics, where faults are rare. At fault rate `rate`:
+
+    low:  highest limit at which at most 1 in 1000 panels called normal is faulty
+    high: lowest limit at which at least 90% of panels called faulty without a person are faulty
+    """
+    f, n = np.sort(p[fault]), np.sort(p[~fault])
+    grid = np.unique(p)
+    miss = np.searchsorted(f, grid, "right") / len(f) * rate
+    clear = np.searchsorted(n, grid, "right") / len(n) * (1 - rate)
+    good = clear / np.maximum(miss + clear, 1e-12) >= npv
+    low = float(grid[good].max()) if good.any() else -1.0
+    hit = (1 - np.searchsorted(f, grid, "left") / len(f)) * rate
+    false = (1 - np.searchsorted(n, grid, "left") / len(n)) * (1 - rate)
+    ok = hit / np.maximum(hit + false, 1e-12) >= precision
+    ok &= hit > 0
+    bad = np.nonzero(~ok)[0]
+    k = bad.max() + 1 if len(bad) else 0
+    high = float(grid[k]) if k < len(grid) else 2.0
+    return low, max(high, low + 1e-6)
+
+
 def recall_threshold(p, fault, recall=TARGET):
     """Highest threshold that still catches `recall` of the faulty panels."""
     s = np.sort(p[fault])

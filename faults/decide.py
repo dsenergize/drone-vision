@@ -34,7 +34,7 @@ def severity(fault_type, delta_k):
 
 def decide(probs, model, finding, used, too_coarse, rate, crops_only=False):
     """probs: (classes,). finding: neighbours.Finding or None."""
-    t = model.meta["thresholds"]
+    t = model.meta["thresholds" if crops_only else "thresholds_mosaic"]
     normal = model.classes.index("No-Anomaly")
     p_fault = float(1 - probs[normal])
     conf = float(at_fault_rate(p_fault, rate, model.meta["trained_fault_rate"]))

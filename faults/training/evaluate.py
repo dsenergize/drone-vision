@@ -148,7 +148,8 @@ def main():
     a.add_argument("--val-only", action="store_true", help="only validation data, for development")
     a = a.parse_args()
     work, model = Path(a.work), ThermalModel(a.model, threads=4)
-    thr, res = model.meta["thresholds"], {"model": model.meta["name"], "trained_on": model.meta["trained_on"], "thresholds": thr}
+    thr, thr_m = model.meta["thresholds"], model.meta["thresholds_mosaic"]
+    res = {"model": model.meta["name"], "trained_on": model.meta["trained_on"], "thresholds": thr, "thresholds_mosaic": thr_m}
 
     def ism(x, y):
         p = model(x)
@@ -161,23 +162,23 @@ def main():
     tn = work / "vn_TN19.npz"
     if tn.exists():
         d = dict(np.load(tn))
-        res["tn19_validation"] = site_report(frames_report(d, model, d["split"] == "val"), thr)
+        res["tn19_validation"] = site_report(frames_report(d, model, d["split"] == "val"), thr_m)
     if not a.val_only:
         d2 = np.load(work / "test.npz")
         res["ism_test"] = ism(d2["x"].astype("f4"), d2["y"])
         if tn.exists():
-            res["tn19_test"] = site_report(frames_report(d, model, d["split"] == "test"), thr)
+            res["tn19_test"] = site_report(frames_report(d, model, d["split"] == "test"), thr_m)
         parts = []
         for farm in ("TT", "BIM2", "TNDL"):
             f = work / f"vn_{farm}.npz"
             if f.exists():
                 d = dict(np.load(f))
                 r = frames_report(d, model, np.ones(len(d["y"]), bool))
-                res[f"new_plant_{farm}"] = site_report(r, thr)
+                res[f"new_plant_{farm}"] = site_report(r, thr_m)
                 r["frame"] = r["frame"] + 100000 * len(parts)
                 parts.append(r)
         if parts:
-            res["new_plants_together"] = site_report({k: np.concatenate([r[k] for r in parts]) for k in parts[0]}, thr)
+            res["new_plants_together"] = site_report({k: np.concatenate([r[k] for r in parts]) for k in parts[0]}, thr_m)
         if a.suas:
             res["other_source_suas"] = suas_report(a.suas, model, thr)
     Path(a.out).write_text(json.dumps(res, indent=1))
