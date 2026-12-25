@@ -1,0 +1,6 @@
+-r requirements.txt
+torch>=2.6
+timm>=1.0
+onnx>=1.16
+onnxscript
+pytest
