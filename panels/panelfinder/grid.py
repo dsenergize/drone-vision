@@ -71,7 +71,7 @@ def link(d, L, S):
     l, s = (L[i] + L[j]) / 2, (S[i] + S[j]) / 2
     ga, gb = (abs(a) - l) / s, (abs(b) - s) / s
     e0 = (ga > -0.2) & (ga < LINK_GAP) & (abs(b) < 0.2 * s)
-    e1 = (gb > -0.2) & (gb < LINK_GAP) & (abs(a) < 0.25 * s)
+    e1 = (gb > -0.2) & (gb < LINK_GAP) & (abs(a) < 0.35 * s)
     out = []
     for e, g, off, t, ax in ((e0, ga, b, a, 0), (e1, gb, a, b, 1)):
         out.append(np.column_stack([i[e], j[e], np.full(e.sum(), ax), np.sign(t[e]), abs(g[e]) + abs(off[e]) / s[e] + 0.01, g[e]]))
@@ -320,7 +320,11 @@ def build(d, mask, stride, weak=0.3):
     if len(d) == 0:
         return [], d
     L, S = local_sizes(d)
-    med = np.median(S[d[:, 5] > 0.4]) if (d[:, 5] > 0.4).any() else np.median(S)
+    # expected size: the clear detections around, not the whole site, so mixed module types and
+    # uneven scale are fine
+    ref = np.nonzero(d[:, 5] > 0.4)[0] if (d[:, 5] > 0.4).any() else np.arange(len(d))
+    n = min(40, len(ref))
+    med = np.median(S[ref][cKDTree(d[ref, :2]).query(d[:, :2], k=n)[1].reshape(len(d), n)], 1)
     odd = (S < 0.55 * med) | (S > 1.8 * med)
     # strong detections form the lattice first, so weak false ones cannot bridge two tables
     strong = (d[:, 5] >= weak) & ~odd
@@ -361,11 +365,43 @@ def build(d, mask, stride, weak=0.3):
     free = cKDTree(d[:, :2])
     for g in drafts:
         tables.append(_complete(d, *g, mask, stride, claimed, used, free, gap_ends))
+    _drop_overlaps(tables)
     left = ~used
     if len(tables) and left.any():      # leftovers on top of an accepted module are duplicates, not losses
         t = cKDTree(np.concatenate([t.xy for t in tables]))
         left[left] = t.query(d[left, :2])[0] > 0.6 * S[left]
     return tables, d[left]
+
+
+def _drop_overlaps(tables, limit=0.25):
+    """Remove recovered modules that cover a detected one (or a recovered one of a larger table)."""
+    from cv2 import intersectConvexConvex
+    if len(tables) == 0:
+        return
+    t = np.concatenate([np.full(len(x.xy), i) for i, x in enumerate(tables)])
+    n = np.concatenate([np.arange(len(x.xy)) for x in tables])
+    c = np.concatenate([x.corners for x in tables])
+    rec = np.concatenate([x.recovered for x in tables])
+    if not rec.any():
+        return
+    area = np.linalg.norm(c[:, 1] - c[:, 0], axis=1) * np.linalg.norm(c[:, 3] - c[:, 0], axis=1)
+    mid = c.mean(1)
+    reach = np.linalg.norm(c[:, 2] - c[:, 0], axis=1)
+    tree = cKDTree(mid)
+    drop = np.zeros(len(c), bool)
+    for i in np.nonzero(rec)[0]:
+        for j in tree.query_ball_point(mid[i], reach[i]):
+            if t[j] == t[i] or drop[j] or (rec[j] and t[j] > t[i]):
+                continue
+            if intersectConvexConvex(c[i].astype(np.float32), c[j].astype(np.float32))[0] > limit * min(area[i], area[j]):
+                drop[i] = True
+                break
+    for i in np.unique(t[drop]):
+        x, keep = tables[i], np.ones(len(tables[i].xy), bool)
+        keep[n[drop & (t == i)]] = False
+        for a in ("ij", "xy", "corners", "score", "mask", "recovered"):
+            setattr(x, a, getattr(x, a)[keep])
+        x.review = [r for r, k in zip(x.review, keep) if k]
 
 
 def _merge(groups, d, L, S, mask, stride):
@@ -540,6 +576,14 @@ def _complete(d, k, ij, size, s, f, mask, stride, claimed, used, free, gap_ends=
     rec = np.array([False] * len(score) + [True] * len(recovered))[order]
     m = cell_mask(f, cells, mask, stride)
     corners = outlines(f, cells, size)
+    # where the grid and a clear detection disagree, the detection wins
+    at = {tuple(q): i for q, i in zip(ij, k)}
+    xy = f(cells)
+    for n, c in enumerate(map(tuple, cells)):
+        i = at.get(c)
+        if i is not None and d[i, 5] > 0.4 and 0.15 * s < np.linalg.norm(d[i, :2] - xy[n]) < 0.4 * s:
+            corners[n] += d[i, :2] - xy[n]
+            xy[n] = d[i, :2]
     res = float(np.median(np.linalg.norm(f(ij) - d[k, :2], axis=1)) / s)
     have = {tuple(c) for c in cells}
     # outside edges: half-covered neighbours mean the lattice may be shifted or a module cut
@@ -569,4 +613,4 @@ def _complete(d, k, ij, size, s, f, mask, stride, claimed, used, free, gap_ends=
              ((rows[a] and min(rows[a]) < b < max(rows[a])) or (cols[b] and min(cols[b]) < a < max(cols[b])))]
     if holes:
         empty = list(outlines(f, holes, size))
-    return Table(cells, f(cells), corners, sc, m, rec, review, f.c[1:3].copy(), res, empty)
+    return Table(cells, xy, corners, sc, m, rec, review, f.c[1:3].copy(), res, empty)

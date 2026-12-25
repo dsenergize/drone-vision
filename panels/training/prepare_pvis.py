@@ -84,6 +84,8 @@ def main():
             continue                    # a mosaic is seen from above, so steep oblique views are not useful
         s = np.array([sides(q) for q in good])
         short = float(np.median(s[:, 1]))
+        if np.median(s[:, 0] / s[:, 1]) > 4.5:
+            print("labels join two modules, skipped", im["file_name"]); continue
         f = TARGET_SHORT / short
         raw = z.read(names[Path(im["file_name"]).name])
         img = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
