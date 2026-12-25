@@ -6,6 +6,11 @@ other modules of those frames count as normal. Their outlines are not given, so
 the module grid is grown outward from each labelled box: step one module to the
 side, snap to the dark gap around it, stop where there is no such gap.
 
+Labelled modules are placed the same way: from a neighbour, then snapped. The
+annotator's own box is used only to find them. Cutting faulty modules from drawn
+boxes and normal ones from grown outlines would let a network tell the two apart
+by how they are framed, on every plant, held-out ones included.
+
 Whole plants are held out: only plant TN19 is used for training. TT, TNDL and
 BIM2 are written to their own files, which training code never opens.
 
@@ -80,7 +85,8 @@ def is_module(t, q, rough0):
 
 
 def grow(t, seeds):
-    """seeds: list of (quad, label). Returns list of (quad, label, component, row, col)."""
+    """seeds: list of (quad, label). Returns list of (quad, label, component, row, col, passed).
+    passed: the outline meets the test that every normal module had to meet."""
     h, w = t.shape
     done, out, comp = [], [], 0
     todo = [(np.asarray(order_corners(q), float), lab) for q, lab in seeds]
@@ -94,36 +100,43 @@ def grow(t, seeds):
         if used[s]:
             continue
         used[s] = True
-        q0, lab = todo[s]
-        stack = [(q0, lab, 0, 0, float(np.median(_look(t, _at(q0, _IN)))))]
+        q0, lab0 = todo[s]
+        lab = lab0
+        stack = [(q0, lab, 0, 0, float(np.median(_look(t, _at(q0, _IN)))), False)]
         rough0 = min(is_module(t, q0, 9)[1], .3)
+        first, alone = len(out), True
         while stack:
-            q, lab, r, c, lev = stack.pop()
+            q, lab, r, c, lev, ok = stack.pop()
             if any(np.abs(q.mean(0) - d).max() < 8 for d in done):
                 continue
             done.append(q.mean(0))
             if inside(q):
-                out.append((q, lab, comp, r, c))
+                out.append((q, lab, comp, r, c, ok))
             a, b = (q[1] - q[0] + q[2] - q[3]) / 2, (q[3] - q[0] + q[2] - q[1]) / 2
             for dr, dc, step in ((0, 1, a * 1.03), (0, -1, -a * 1.03), (1, 0, b * 1.015), (-1, 0, -b * 1.015)):
                 p = q + step
                 m = p.mean(0)
                 if not (0 < m[0] < w and 0 < m[1] < h):
                     continue
+                back = (r + dr, c + dc) == (0, 0)
                 near = np.nonzero(np.abs(centres - m).max(1) < 0.4 * np.linalg.norm(a))[0]
-                if len(near):
-                    j = near[0]
-                    if not used[j]:
-                        used[j] = True
-                        z, lb = todo[j]
-                        stack.append((z, lb, r + dr, c + dc, float(np.median(_look(t, _at(z, _IN))))))
-                    continue
                 if not inside(p):
                     continue
                 p, side, inner = snap(t, p)
                 # Three clear sides; the fourth may face warm ground.
-                if side[1] > .3 and side[0] > -6 and abs(inner - lev) < 8 and is_module(t, p, rough0)[0]:
-                    stack.append((p, 0, r + dr, c + dc, inner))
+                ok = bool(side[1] > .3 and side[0] > -6 and abs(inner - lev) < 8 and is_module(t, p, rough0)[0])
+                if len(near):
+                    j = near[0]
+                    if j == s and back and alone and first < len(out) and out[first][3:5] == (0, 0):
+                        out[first] = (p, lab0, comp, 0, 0, ok)      # the box we started from, now placed from its neighbour
+                        alone = False
+                    elif not used[j]:
+                        used[j] = True
+                        stack.append((p, todo[j][1], r + dr, c + dc, inner, ok))
+                elif ok:
+                    stack.append((p, 0, r + dr, c + dc, inner, ok))
+        if alone and first < len(out) and out[first][3:5] == (0, 0):
+            del out[first]                                           # never placed from a neighbour: not comparable
         comp += 1
     return out
 
@@ -136,16 +149,16 @@ def _frame(job):
     t = np.load(io.BytesIO(_Z.read(f"derived/thermal_temperature_celsius/{flight}/{name[:-4]}.npz")))["temp_c"].astype("f4")
     good = [(np.array(q), lab) for q, lab, frac in seeds]
     res, crops = [], []
-    edge = {tuple(np.round(np.mean(q, 0)).astype(int)) for q, lab, frac in seeds if frac < .98}
-    for q, lab, comp, r, c in grow(t, good):
-        if tuple(np.round(q.mean(0)).astype(int)) in edge:
+    edge = np.array([np.mean(q, 0) for q, lab, frac in seeds if frac < .98]).reshape(-1, 2)
+    for q, lab, comp, r, c, ok in grow(t, good):
+        if lab and len(edge) and np.abs(edge - q.mean(0)).max(1).min() < 8:
             continue
         crop, share = _sample(t[None], np.isfinite(t), q, np.zeros(2))
         if share < .99:
             continue
         crops.append(crop[0].astype("f2"))
-        res.append((lab, comp, r, c, *q.mean(0)))
-    return flight, name, np.array(res, "f4").reshape(-1, 6), np.array(crops, "f2").reshape(-1, 40, 24)
+        res.append((lab, comp, r, c, *q.mean(0), ok))
+    return flight, name, np.array(res, "f4").reshape(-1, 7), np.array(crops, "f2").reshape(-1, 40, 24)
 
 
 _Z = None
@@ -171,7 +184,7 @@ def build(zpath, farm, limit=None, procs=2):
     n = [len(g[2]) for g in got]
     info = np.concatenate([g[2] for g in got])
     return dict(crops=np.concatenate([g[3] for g in got]), y=info[:, 0].astype("i2"), comp=info[:, 1].astype("i2"),
-                row=info[:, 2].astype("i2"), col=info[:, 3].astype("i2"), xy=info[:, 4:].astype("f4"),
+                row=info[:, 2].astype("i2"), col=info[:, 3].astype("i2"), xy=info[:, 4:6].astype("f4"), passed=info[:, 6] > 0,
                 frame=np.repeat(np.arange(len(got)), n), frame_name=np.array([f"{g[0]}/{g[1]}" for g in got]),
                 split=np.repeat(np.array([split.get((g[0], g[1]), "none") for g in got]), n)), boxes
 
@@ -189,6 +202,7 @@ def main():
         np.savez(Path(a.work) / f"vn_{farm}.npz", **d)
         print(json.dumps(dict(farm=farm, frames=len(d["frame_name"]), panels=len(d["y"]), whole_boxes=boxes,
                               labels={k: int((d["y"] == v).sum()) for k, v in dict(LABEL, normal=0).items()},
+                              labelled_outlines_that_pass=round(float(d["passed"][d["y"] > 0].mean()), 4),
                               frame_splits=dict(collections.Counter(d["split"][np.unique(d["frame"], return_index=True)[1]].tolist())))), flush=True)
 
 
