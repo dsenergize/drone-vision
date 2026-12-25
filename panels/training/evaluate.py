@@ -10,6 +10,7 @@ Counting rules
 * table correct: every labelled module of a table found, nothing extra, same rows and columns.
   The real labels carry no table numbers; the reference numbering is computed from the labelled
   outlines with the same lattice code, so it tests detection, not the lattice rules themselves.
+  The Ostrava rows were numbered by hand and do test the whole chain.
 """
 import argparse
 import json
@@ -30,8 +31,9 @@ class ArrayRaster:
     """An image in memory behind the same interface as detect.Raster."""
     metres = None
 
-    def __init__(self, img):
+    def __init__(self, img, valid=None):
         self.full = img.astype(np.float32)
+        self.ok = np.ones(img.shape[:2], bool) if valid is None else valid
         self.rgb = img.ndim == 3
         self.set_factor(1.0)
 
@@ -42,6 +44,7 @@ class ArrayRaster:
         self.fx, self.fy = w / self.width, h / self.height
         self.img = self.full if f == 1 else cv2.resize(self.full, (self.width, self.height),
                                                        interpolation=cv2.INTER_AREA if f > 1 else cv2.INTER_CUBIC)
+        self.v = cv2.resize(self.ok.astype(np.uint8), (self.width, self.height), interpolation=cv2.INTER_NEAREST) > 0
 
     def read(self, x, y, w, h):
         out = np.zeros((h, w) + self.img.shape[2:], np.float32)
@@ -49,12 +52,12 @@ class ArrayRaster:
         x0, y0, x1, y1 = max(0, x), max(0, y), min(self.width, x + w), min(self.height, y + h)
         if x1 > x0 and y1 > y0:
             out[y0 - y:y1 - y, x0 - x:x1 - x] = self.img[y0:y1, x0:x1]
-            v[y0 - y:y1 - y, x0 - x:x1 - x] = True
+            v[y0 - y:y1 - y, x0 - x:x1 - x] = self.v[y0:y1, x0:x1]
         return out, v
 
     def stats(self):
         g = pp.to_gray(self.full)
-        return pp.global_stats(g, np.ones(g.shape, bool))
+        return pp.global_stats(g, self.ok)
 
 
 def detections(net, ras):
@@ -89,7 +92,8 @@ def reference_tables(polys, shape):
 def evaluate_image(net, f, auto_scale, raw_only=False):
     m = json.loads(f.read_text())
     img = np.load(f.with_suffix(".npy"), allow_pickle=False)
-    ras = ArrayRaster(img)
+    va = f.with_name(f.stem + "_valid.npy")
+    ras = ArrayRaster(img, np.load(va) if va.exists() else None)
     if auto_scale:
         ras.set_factor(detect.choose_factor(net, ras, log=lambda *_: None))
     d, mask = detections(net, ras)
@@ -139,7 +143,10 @@ def evaluate_image(net, f, auto_scale, raw_only=False):
          "review": int(rev[keep].sum()), "false_unflagged": int(sum(not rev[i] for i in keep if i not in hit)), "pred": int(len(keep))}
     r["missed_at"] = [np.round(T[t].mean(0)).tolist() for t in range(len(T)) if t not in {q for _, q, _ in pairs}]
     if len(T) and not raw_only:
-        tt, tr = reference_tables(T, (H, W))
+        if "tables" in m:                            # numbered by hand
+            tt, tr = np.array(m["tables"])[:, 0], np.array(m["tables"])[:, 1:]
+        else:
+            tt, tr = reference_tables(T, (H, W))
         re = {int(i): n for n, i in enumerate(keep)}
         ok = [t for t in range(len(T)) if tt[t] >= 0]
         rt = {t: n for n, t in enumerate(ok)}

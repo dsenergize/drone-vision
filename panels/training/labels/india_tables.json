@@ -1,0 +1,11 @@
+{
+ "about": "Hand-made labels for 8 frames of the Hugging Face set Manishsahu53/Solar-Panel-Thermal-Drone-UAV-Images (Apache-2.0). Each table: corners top-left, top-right, bottom-right, bottom-left of its complete modules, modules across, modules down. 'ignore': rectangles x0,y0,x1,y1 with cut modules.",
+ "Plot_16_50MW.zip|content/Dataset/Plot_16_50MW/Day3/Plot_16.12/RJPG/DJI_0059_R.JPG": {"tables": [[[96,19],[197,16],[192,508],[90,505],2,17], [[270,23],[371,19],[368,509],[265,503],2,17], [[440,24],[549,17],[547,484],[436,474],2,16]], "ignore": [[0,0,22,512],[606,0,640,512]]},
+ "Plot_16_50MW.zip|content/Dataset/Plot_16_50MW/Day3/Plot_16.10/RJPG/DJI_0102_R.JPG": {"tables": [], "ignore": []},
+ "Plot_17_50MW.zip|content/Dataset/Plot_17_50_MW/Day4/Plot_17.20/RJPG/DJI_0729_R.JPG": {"tables": [[[51,33],[155,32],[148,502],[42,500],2,16], [[235,38],[339,35],[337,501],[231,498],2,16], [[414,40],[525,32],[526,508],[413,499],2,16]], "ignore": [[598,0,640,512]]},
+ "Plot_17_50MW.zip|content/Dataset/Plot_17_50_MW/Day2/Plot_17.12/RJPG/DJI_0943_R.JPG": {"tables": [[[21,8],[150,26],[131,339],[2,335],2,10], [[230,24],[350,37],[323,478],[202,475],2,14], [[435,36],[551,47],[527,495],[409,490],2,14]], "ignore": [[0,330,135,512],[620,0,640,512]]},
+ "Plot_18_50MW.zip|content/Dataset/Plot_18_50_MW/Day4/Plot_18.18/RJPG/DJI_0115_R.JPG": {"tables": [[[142,26],[256,18],[260,147],[147,152],2,4], [[341,19],[459,7],[462,137],[343,144],2,4], [[153,246],[266,241],[272,497],[158,498],2,8], [[348,241],[466,235],[476,492],[359,489],2,8]], "ignore": [[540,0,640,140],[0,0,62,155],[545,225,640,512],[0,240,66,512]]},
+ "Plot_18_50MW.zip|content/Dataset/Plot_18_50_MW/Day6/Plot_18.27/RJPG/DJI_0291_R.JPG": {"tables": [[[74,41],[190,50],[168,486],[57,491],2,15], [[263,50],[371,58],[358,493],[248,494],2,15], [[451,54],[559,61],[549,505],[440,503],2,15]], "ignore": []},
+ "Plot_18_50MW.zip|content/Dataset/Plot_18_50_MW/Day3/Plot_18.13/RJPG/DJI_0641_R.JPG": {"tables": [[[165,150],[274,157],[259,473],[147,473],2,11], [[348,160],[454,164],[443,482],[336,481],2,11]], "ignore": [[525,150,640,512],[0,130,95,512],[0,0,640,80]]},
+ "Plot_18_50MW.zip|content/Dataset/Plot_18_50_MW/Day7/Plot_18.35/DJI_0646_R.JPG": {"tables": [], "ignore": []}
+}
