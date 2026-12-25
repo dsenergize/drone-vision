@@ -9,12 +9,14 @@ from scipy.sparse import coo_matrix, csr_matrix, diags
 from scipy.sparse.linalg import splu
 
 from .geometry import _rotate, ground_to_pixel, lens_rays
+from .settle import settle
 from .surface import Surface
 
 POSE_STEP = np.array([0.01, 0.01, 0.01, 1e-5, 1e-5, 1e-5])
 LENS_STEP = np.array([1e-5, 1e-5, 1e-5])
 LENS_SIGMA = np.array([0.02, 0.05, 0.05])   # log focal length, k1, k2
 HEIGHT_SIGMA = 15.0                         # metres, weak hold on tie-point heights
+UNSURE_MARGIN = 4.0                         # see settle(); below this, one panel off is possible
 CELLS = 8                                   # tie points kept per photo: best of each 8 x 8 cell
 
 
@@ -222,13 +224,19 @@ def pair_errors(poses, lens, size, surface, pairs, points, height_play=1.2):
 
 def adjust(prior, sigma, focal, size, results, points, gcps=(), work_px=1.0, log=print):
     """Solve everything together. Returns a dictionary; see the end of this function."""
-    sure = [(*r["pair"], r["options"][0]) for r in results if r["options"] and not r["ambiguous"]]
-    unsure = [r for r in results if r["options"] and r["ambiguous"]]
-    poses, g = prior.copy(), np.zeros(3)
-    dropped = settled = guessed = 0
-    surface, X = Surface.flat(), None
     n = len(prior)
-    gsd = float(np.median(prior[:, 2])) / focal
+    poses, g = prior.copy(), np.zeros(3)
+    height = float(np.median(prior[:, 2]))
+    gsd = height / focal
+    # Position errors here include what a wrong angle does on the ground.
+    loose = np.hypot(np.minimum(sigma[:, 0], 1.0), height * sigma[:, 4])
+    chosen, margin, scatter = settle(prior, lens_from(focal, g), size, results, points, loose)
+    if scatter is not None:   # the shared part of the GPS error cannot be seen or removed here
+        sigma = sigma.copy()
+        sigma[:, :2] = np.minimum(sigma[:, :2], max(scatter, 0.05))
+    pairs = [(*r["pair"], r["options"][k]) for r, k in zip(results, chosen) if k >= 0]
+    dropped = sum(bool(r["options"]) for r in results) - len(pairs)
+    surface, X = Surface.flat(), None
 
     def run(pairs, poses, g, first):
         b = Bundle(prior, sigma, focal, size, sigma_px=1.0 * work_px, gcps=gcps)
@@ -238,7 +246,7 @@ def adjust(prior, sigma, focal, size, results, points, gcps=(), work_px=1.0, log
                else (np.zeros(0, int), np.zeros(0, int), np.zeros((0, 2))))
         b.set_points(*obs)
         X = b.triangulate(poses, g)
-        poses, g, X = b.solve(poses, g, X, (200, 50, 10, 3) if first else (30, 3))
+        poses, g, X = b.solve(poses, g, X, (200, 30, 5) if first else (10, 3))
         # Throw out single wrong observations, then finish on what is left.
         bad = np.linalg.norm(b.residual(poses, g, X), axis=1) > 6 * work_px
         track, photo, xy = (v[~bad & (b.track < b.n_free)] for v in (b.track, b.photo, b.xy))
@@ -251,62 +259,26 @@ def adjust(prior, sigma, focal, size, results, points, gcps=(), work_px=1.0, log
         surf = Surface.from_points(free) if len(free) >= 10 else Surface.flat()
         return poses, g, X, surf, b
 
-    def errors(pairs):
-        return pair_errors(poses, lens_from(focal, g), size, surface, pairs, points)
-
     limit = max(0.4, 8 * gsd)    # metres; less than half a panel
-    pairs, bundle = sure, None
-    for step in range(12):
+    e = np.zeros(0)
+    for step in range(5):
         poses, g, X, surface, bundle = run(pairs, poses, g, step == 0)
-        if pairs:
-            e = errors(pairs)
-            if (e > limit).any():
-                # The worst first: one wrong pair pulls its neighbours off as well.
-                cut = max(limit, 0.5 * e.max())
-                dropped += int((e > cut).sum())
-                pairs = [p for p, v in zip(pairs, e) if v <= cut]
-                continue
-        if not unsure:
+        if not pairs:
             break
-        lab = groups(n, [p[:2] for p in pairs])
-        new, later = [], []
-        for r in unsure:
-            i, j = r["pair"]
-            if lab[i] != lab[j]:
-                later.append(r)
-                continue
-            e = errors([(i, j, m) for m in r["options"]])
-            k = int(np.argmin(e))
-            if e[k] < limit:
-                new.append((i, j, r["options"][k]))
-                settled += 1
-            else:
-                dropped += 1
-        if not new and later:
-            # Nothing else ties these photos together. Take the best picture match, one link
-            # per photo group and round, so the next round can check the rest against it.
-            later.sort(key=lambda r: -r["score"])
-            used, keep = set(), []
-            for r in later:
-                i, j = r["pair"]
-                if lab[i] in used or lab[j] in used:
-                    keep.append(r)
-                    continue
-                used |= {lab[i], lab[j]}
-                new.append((i, j, r["options"][0]))
-                guessed += 1
-            later = keep
-        pairs, unsure = pairs + new, later
-        if not new:
+        e = pair_errors(poses, lens_from(focal, g), size, surface, pairs, points)
+        if not (e > limit).any() or step == 4:
             break
-    e = errors(pairs) if pairs else np.zeros(0)
-    log(f"  adjustment: {len(pairs)} pairs used, {dropped} dropped, {settled} ambiguous "
-        f"pairs settled, {guessed} guessed")
+        # The worst first: one wrong pair pulls its neighbours off as well.
+        cut = max(limit, 0.4 * e.max()) if step < 3 else limit
+        dropped += int((e > cut).sum())
+        pairs = [p for p, v in zip(pairs, e) if v <= cut]
+    log(f"  adjustment: {len(pairs)} pairs used, {dropped} set aside")
     seen = bundle is not None and X is not None
     res = np.linalg.norm(bundle.residual(poses, g, X), axis=1) if seen else np.zeros(0)
     linked = np.zeros(n, bool)
     if seen:
         linked[bundle.photo] = True
     return dict(poses=poses, lens=lens_from(focal, g), surface=surface, pairs=pairs, pair_error=e,
-                linked=linked, residual_px=res, dropped=dropped, settled=settled, guessed=guessed,
+                linked=linked, residual_px=res, scatter=scatter, dropped=dropped,
+                unsure=linked & (margin < UNSURE_MARGIN),
                 ambiguous=sum(r["ambiguous"] for r in results))

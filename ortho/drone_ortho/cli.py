@@ -172,6 +172,10 @@ def run(a):
                 k = len(section["placed_by_geotag_only"])
                 report["warnings"].append(f"{cam.name}: {k} photos could not be matched and sit "
                                           "where their geotag says")
+            if section["could_be_one_panel_off"]:
+                k = len(section["could_be_one_panel_off"])
+                report["warnings"].append(f"{cam.name}: {k} photos fit almost as well one panel or "
+                                          "row further along; see could_be_one_panel_off")
             if len(section["matching"]["separate_blocks"]) > 1:
                 report["warnings"].append(f"{cam.name}: matched photos form several separate "
                                           "blocks; steps are possible where blocks meet")

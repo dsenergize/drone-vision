@@ -23,7 +23,7 @@ MAX_POINTS = 2500       # per photo
 KEEP_POINTS = 200       # per pair, after checking
 MAX_STEP_UP = 2.5       # metres panels may stand above the ground
 MIN_INLIERS = 12
-AMBIGUOUS_MARGIN = 0.05
+AMBIGUOUS_MARGIN = 0.08
 
 
 def overlap_fraction(a, b):
@@ -110,6 +110,9 @@ def gated_matches(ga, da, gb, db, radius, ratio=0.8, same=0.0):
     """
     if len(ga) < 2 or len(gb) < 2:
         return np.zeros((0, 2), int)
+    area = float(np.prod(np.maximum(np.ptp(gb, axis=0), 1e-3)))
+    if math.pi * radius**2 < 0.05 * area:
+        return _near_matches(ga, da, gb, db, radius, ratio, same)
     da, db = da.astype(np.float32), db.astype(np.float32)
     ga32, gb32 = ga.astype(np.float32), gb.astype(np.float32)
     # Only points that have any candidate at all.
@@ -137,6 +140,32 @@ def gated_matches(ga, da, gb, db, radius, ratio=0.8, same=0.0):
       <= same * same] = 1e12
     good = first[ok] < ratio * ratio * q.min(1)
     return np.column_stack([ia[ok[good]], ib[best[ok[good]]]])
+
+
+def _near_matches(ga, da, gb, db, radius, ratio, same):
+    """gated_matches for a small radius: looks only at the few candidates near each point."""
+    lists = cKDTree(gb).query_ball_point(ga, radius)
+    count = np.array([len(x) for x in lists])
+    if not count.any():
+        return np.zeros((0, 2), int)
+    ia = np.repeat(np.arange(len(ga)), count)
+    ib = np.concatenate([x for x in lists if x]).astype(int)
+    diff = da[ia].astype(np.float32) - db[ib].astype(np.float32)
+    d = np.einsum("ij,ij->i", diff, diff)
+    order = np.lexsort((d, ia))
+    top = order[np.concatenate([[True], np.diff(ia[order]) > 0])]    # best for each a
+    best = np.full(len(ga), -1)
+    best[ia[top]] = ib[top]
+    order = np.lexsort((d, ib))
+    back = order[np.concatenate([[True], np.diff(ib[order]) > 0])]   # best for each b
+    partner = np.full(len(gb), -1)
+    partner[ib[back]] = ia[back]
+    second = np.full(len(ga), np.inf)
+    other = np.linalg.norm(gb[ib] - gb[best[ia]], axis=1) > same
+    np.minimum.at(second, ia[other], d[other])
+    a, b = ia[top], ib[top]
+    good = (partner[b] == a) & (d[top] < ratio * ratio * second[a])
+    return np.column_stack([a[good], b[good]])
 
 
 def masked_ncc(a, ma, b, mb, reach, min_part=0.4):
@@ -216,7 +245,7 @@ class PairView:
         gap = max(3.0, near_m / self.gsd)
         top = cv2.dilate(s.astype(np.float32), np.ones((3, 3)))
         s[s < top - 1e-6] = -1  # keep local maxima only
-        for _ in range(4):
+        for _ in range(7):
             i = int(s.argmax())
             y, x = divmod(i, 2 * r + 1)
             if s[y, x] <= 0:
@@ -312,12 +341,13 @@ def match_pair(fa, fb, pose_a, pose_b, lens, size, radius):
     if here < 0.1 and len(matches) < 40:
         return [], {"reason": "overlap does not look the same"}
     options = [(here, matches)]
-    for score, dx, dy in rivals[:3]:
+    for score, dx, dy in rivals[:5]:
         hit = tight(shift(dx, dy) @ move, tol)
         if hit is not None:
             options.append((score, hit))
     options.sort(key=lambda o: -o[0])
     info["ambiguous"] = bool(rivals)
+    info["scores"] = [o[0] for o in options]
     # Points come strongest first, so the same ones survive in every pair and form tracks.
     return [mm[np.argsort(mm[:, 0] + mm[:, 1], kind="stable")[:KEEP_POINTS]].astype(np.int32)
             for _, mm in options], info
@@ -342,12 +372,12 @@ def match_all(photos, reader, poses, lens, size, pairs, radius, cache, threads, 
                                                radius[i, j] if np.ndim(radius) else radius)
                 tmp = out[:-4] + ".tmp.npz"
                 np.savez(tmp, n=len(options), ambiguous=info.get("ambiguous", False),
-                         score=info.get("score") or 0.0, reason=info.get("reason", ""),
+                         scores=np.array(info.get("scores", [])), reason=info.get("reason", ""),
                          **{f"m{k}": o for k, o in enumerate(options)})
                 os.replace(tmp, out)
             with np.load(out) as d:
                 return dict(pair=pair, options=[d[f"m{k}"] for k in range(int(d["n"]))],
-                            ambiguous=bool(d["ambiguous"]), score=float(d["score"]),
+                            ambiguous=bool(d["ambiguous"]), scores=d["scores"],
                             reason=str(d["reason"]))
         results = []
         for k, r in enumerate(pool.map(one, pairs)):
