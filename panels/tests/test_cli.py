@@ -29,7 +29,7 @@ def to_px(gj, tif):
             c = np.array(x["geometry"]["coordinates"][0])
             assert c.shape == (5, 2) and (c[0] == c[4]).all()
             e, n = transform("EPSG:4326", f.crs, c[:4, 0], c[:4, 1])
-            out.append(np.array([inv * p for p in zip(e, n)]))
+            out.append(np.array([inv @ p for p in zip(e, n)]))
     return out
 
 
@@ -40,7 +40,7 @@ def run(tif, out, *extra):
 
 def score(gj, tif, mods, w, h, k=1.0):
     P = to_px(gj, tif)
-    T = [m.poly * k for m in mods if m.present and (m.poly.mean(0) > 0).all() and m.poly[:, 0].mean() < w and m.poly[:, 1].mean() < h]
+    T = [m.poly * k for m in mods if m.present and (m.poly.mean(0) > 0).all() and m.poly[:, 0].mean() * k < w and m.poly[:, 1].mean() * k < h]
     return len(M.match(P, T)), len(T), len(P)
 
 
@@ -95,22 +95,23 @@ def test_empty_ground(tmp_path):
     assert gj["features"] == [] and rep["panels"] == 0
 
 
-def test_stop_and_resume_gives_the_same_answer(tmp_path, monkeypatch):
+def test_stop_and_resume_gives_the_same_answer(tmp_path, monkeypatch, capsys):
     sc = make_scene(4, 700, 1300, kind="thermal", style="fixed", missing=0.0, hard=False)
     tif = H.write_tif(tmp_path / "m.tif", sc)
     full, _ = run(tif, tmp_path / "full.geojson")
-    real, calls = cli.detect.run_tile, []
+    real = cli.detect.run_tile
 
-    def stop_after_first_row(*a, **k):
-        calls.append(1)
-        if a[4] >= 512 and a[6] == 512 and len(a) > 6 and len(calls) > 9:
+    def stop_in_third_row(*a, **k):
+        if len(list(tmp_path.glob(".p.geojson.work-*/tiles/0*.npy"))) == 2:
             raise KeyboardInterrupt
         return real(*a, **k)
     out = tmp_path / "p.geojson"
-    monkeypatch.setattr(cli.detect, "run_tile", stop_after_first_row)
+    monkeypatch.setattr(cli.detect, "run_tile", stop_in_third_row)
     assert cli.main([str(tif), "-o", str(out)]) == 130 and not out.exists()
     monkeypatch.setattr(cli.detect, "run_tile", real)
+    capsys.readouterr()
     again, _ = run(tif, out)
+    assert "resuming" in capsys.readouterr().out
     assert again == full
 
 

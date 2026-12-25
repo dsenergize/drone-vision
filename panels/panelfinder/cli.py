@@ -209,7 +209,7 @@ def run(args, log=print):
     t0 = time.time()
     out = Path(args.output)
     out.parent.mkdir(parents=True, exist_ok=True)
-    with rasterio.Env(GDAL_CACHEMAX=128, GDAL_NUM_THREADS=1):
+    with rasterio.Env(GDAL_CACHEMAX=128 * 2 ** 20, GDAL_NUM_THREADS=1):
         try:
             ras = detect.Raster(args.mosaic)
         except ValueError:

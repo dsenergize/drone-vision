@@ -1,0 +1,9 @@
+# training and tests; not needed on the target computer
+-r requirements.txt
+torch>=2.6
+torchvision>=0.21
+onnx>=1.17
+h5py>=3.11
+shapely>=2.0
+requests>=2.32
+pytest>=8
