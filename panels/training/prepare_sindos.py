@@ -6,6 +6,7 @@ hand work. Boxes cut by the image border are marked as ignored.
 
 python training/prepare_sindos.py EXTRACTED_DIR OUT_DIR
 """
+import hashlib
 import json
 import re
 import sys
@@ -83,9 +84,14 @@ def orient(box, w, h):
 
 def main(src, out):
     out = Path(out)
-    stat = {}
+    stat, seen = {}, set()
     for lab in sorted(Path(src).rglob("labels/*.txt")):
         img = lab.parent.parent / "images" / (lab.stem + ".jpg")
+        # about 100 images are published twice, in different splits: keep one copy of each frame
+        frame, digest = lab.name.split("_JPG")[0], hashlib.sha256(img.read_bytes()).hexdigest()
+        if frame in seen or digest in seen:
+            continue
+        seen |= {frame, digest}
         im = cv2.imread(str(img), cv2.IMREAD_GRAYSCALE)
         h, w = im.shape
         rows = [list(map(float, l.split()[1:5])) for l in lab.read_text().splitlines() if l.strip()]

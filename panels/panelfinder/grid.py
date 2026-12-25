@@ -243,7 +243,7 @@ def split_joints(d, ij, L, S):
         noise = 1.48 * np.median(abs(single)) if len(single) >= 5 else 0.0
         base = np.median(vals) if len(vals) >= 3 else min(vals.min(), 0.04)
         for k in sorted(g):
-            if g[k] - base > max(SPLIT_GAP, 4.5 * noise / np.sqrt(len(joints[k]))):
+            if g[k] - base > max(SPLIT_GAP if len(vals) >= 3 else 0.17, 4.5 * noise / np.sqrt(len(joints[k]))):
                 lab = lab * 2 + (ij[:, ax] > k)
     return np.unique(lab, axis=0, return_inverse=True)[1].ravel() if lab.any() else lab
 
@@ -397,7 +397,7 @@ def _bridge_absent(groups, d, L, S):
                 v = d[i, :2] - d[k[end], :2]
                 a, b = sgn * (v @ u) / pitch, abs(v @ [-u[1], u[0]]) / s
                 m = int(round(a))
-                if m in (2, 3) and abs(a - m) * pitch / s < 0.11 and b < 0.15:
+                if m in (2, 3) and abs(a - m) * pitch / s < 0.08 and b < 0.15:
                     cand.append((g, h, int(k[end]), int(i), m))
     if not cand:
         return groups, set()

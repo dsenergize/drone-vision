@@ -115,7 +115,7 @@ class Tiles(torch.utils.data.Dataset):
     def __init__(self, folders, size=384, length=None, seed=0, scale=(0.6, 1.4), names=None, weights=None):
         self.items, p = [], []
         for i, f in enumerate(folders):
-            fs = sorted(Path(f).glob("*.json"))
+            fs = sorted(Path(f).rglob("*.json"))
             if names and names.get(str(f)) is not None:
                 fs = [x for x in fs if x.stem in names[str(f)]]
             self.items += fs

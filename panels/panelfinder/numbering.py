@@ -66,6 +66,8 @@ def number(tables, world):
 
     Returns the table order and, per table, zero-based (row, col) for each module.
     """
+    if not tables:
+        return [], []
     axes, shape, cent, rc = [], [], [], []
     for t in tables:
         c = t.xy.mean(0)
