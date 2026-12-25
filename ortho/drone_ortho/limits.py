@@ -18,6 +18,13 @@ def apply_threads(threads):
         pass
     import cv2
     cv2.setNumThreads(1)  # parallelism comes from our own thread pools
+    try:                  # hand freed memory back instead of keeping a pool per thread
+        import ctypes
+        libc = ctypes.CDLL("libc.so.6")
+        libc.mallopt(-8, 2)               # M_ARENA_MAX
+        libc.mallopt(-3, 1 << 20)         # M_MMAP_THRESHOLD: big arrays are unmapped at once
+    except (OSError, AttributeError):
+        pass
 
 
 def rss_gb():

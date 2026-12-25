@@ -12,6 +12,7 @@ from .geometry import pixel_to_ground
 FIT_M = 0.25            # how well a correct shift is expected to agree
 STEP_UP_M = 0.8          # half the usual height of panels above ground, see _whiten
 SCORE_SCALE = 0.04      # difference in picture score worth one unit
+SUPPORT_WEIGHT = 6.0     # cost of a shift that hardly any matched points support
 WORST = 9.0             # one pair can never cost more than this, so a wrong pair cannot rule
 
 
@@ -59,7 +60,8 @@ def settle(poses, lens, size, results, points, sigma_m, sweeps=25):
     for k, (x, r) in enumerate(zip(v, res)):
         V[k, :len(x)] = x
         s = np.array(r["scores"][:len(x)])
-        S[k, :len(x)] = (s.max() - s) / SCORE_SCALE
+        n_pts = np.array(r["support"][:len(x)], float)
+        S[k, :len(x)] = (s.max() - s) / SCORE_SCALE + SUPPORT_WEIGHT * (1 - n_pts / n_pts.max())
     ij = np.array([r["pair"] for r in res]).reshape(-1, 2)
     A = _whiten(poses, ij)
     links = [[] for _ in range(n)]

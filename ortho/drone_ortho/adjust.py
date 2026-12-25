@@ -265,7 +265,8 @@ def adjust(prior, sigma, focal, size, results, points, gcps=(), work_px=1.0, log
         poses, g, X, surface, bundle = run(pairs, poses, g, step == 0)
         if not pairs:
             break
-        e = pair_errors(poses, lens_from(focal, g), size, surface, pairs, points)
+        e = pair_errors(poses, lens_from(focal, g), size, surface, pairs, points,
+                        max(1.2, 2.0 * surface.roughness))
         if not (e > limit).any() or step == 4:
             break
         # The worst first: one wrong pair pulls its neighbours off as well.

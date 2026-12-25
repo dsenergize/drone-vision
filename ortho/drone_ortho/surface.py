@@ -9,6 +9,7 @@ from .geometry import pixel_to_ground
 class Surface:
     def __init__(self, x0, y1, cell, z):
         self.x0, self.y1, self.cell, self.z = x0, y1, cell, z.astype(np.float32)
+        self.roughness = 0.0    # usual height difference between points and this surface
 
     @classmethod
     def flat(cls, z=0.0):
@@ -36,7 +37,9 @@ class Surface:
         d, idx = cKDTree(pts[:, :2]).query(np.c_[gx.ravel(), gy.ravel()], k=k)
         z = np.quantile(pts[idx.reshape(len(d), k), 2], 0.75, axis=1).reshape(h, w)
         z = cv2.GaussianBlur(z.astype(np.float32), (0, 0), 1.0)
-        return cls(lo[0], hi[1], cell, z)
+        out = cls(lo[0], hi[1], cell, z)
+        out.roughness = 1.4826 * float(np.median(np.abs(pts[:, 2] - out.at(pts[:, :2]))))
+        return out
 
     def at(self, xy):
         """Height at map positions, bilinear, flat beyond the edge."""

@@ -23,6 +23,7 @@ MAX_POINTS = 2500       # per photo
 KEEP_POINTS = 200       # per pair, after checking
 MAX_STEP_UP = 2.5       # metres panels may stand above the ground
 MIN_INLIERS = 12
+ALIKE = 280.0           # SIFT distance; unrelated points are typically 400 to 550 apart
 AMBIGUOUS_MARGIN = 0.08
 
 
@@ -303,7 +304,10 @@ def match_pair(fa, fb, pose_a, pose_b, lens, size, radius):
             return None
         d = gb[m[:, 1]] - moved[m[:, 0]]
         # The plane found first may be the ground or the panels; keep points of both.
-        m = m[by_height(d[:, 0], d[:, 1], r)]
+        # So close together almost anything passes the ratio test, so also ask that the two
+        # descriptors are truly alike.
+        diff = fa["desc"][m[:, 0]].astype(np.float32) - fb["desc"][m[:, 1]].astype(np.float32)
+        m = m[by_height(d[:, 0], d[:, 1], r) & ((diff**2).sum(1) < ALIKE**2)]
         return m if len(m) >= MIN_INLIERS else None
 
     def shift(dx, dy):
@@ -348,6 +352,7 @@ def match_pair(fa, fb, pose_a, pose_b, lens, size, radius):
     options.sort(key=lambda o: -o[0])
     info["ambiguous"] = bool(rivals)
     info["scores"] = [o[0] for o in options]
+    info["support"] = [len(o[1]) for o in options]
     # Points come strongest first, so the same ones survive in every pair and form tracks.
     return [mm[np.argsort(mm[:, 0] + mm[:, 1], kind="stable")[:KEEP_POINTS]].astype(np.int32)
             for _, mm in options], info
@@ -372,12 +377,13 @@ def match_all(photos, reader, poses, lens, size, pairs, radius, cache, threads, 
                                                radius[i, j] if np.ndim(radius) else radius)
                 tmp = out[:-4] + ".tmp.npz"
                 np.savez(tmp, n=len(options), ambiguous=info.get("ambiguous", False),
-                         scores=np.array(info.get("scores", [])), reason=info.get("reason", ""),
+                         scores=np.array(info.get("scores", [])),
+                         support=np.array(info.get("support", [])), reason=info.get("reason", ""),
                          **{f"m{k}": o for k, o in enumerate(options)})
                 os.replace(tmp, out)
             with np.load(out) as d:
                 return dict(pair=pair, options=[d[f"m{k}"] for k in range(int(d["n"]))],
-                            ambiguous=bool(d["ambiguous"]), scores=d["scores"],
+                            ambiguous=bool(d["ambiguous"]), scores=d["scores"], support=d["support"],
                             reason=str(d["reason"]))
         results = []
         for k, r in enumerate(pool.map(one, pairs)):

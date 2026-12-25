@@ -17,7 +17,8 @@ from .geometry import edge_pixels, ground_size, ground_to_pixel
 from .limits import write_json
 
 BLOCK = 512
-STEP = 1024             # pixels drawn at a time
+STEP = 2048            # pixels drawn at a time
+GRID = 16
 NODATA = -9999.0
 MAX_ANGLE_TAN = math.tan(math.radians(50))
 
@@ -93,12 +94,13 @@ class Mosaic:
     def _load(self, i):
         img = self.reader.load(self.photos[i], self.reduce)
         if self.gains is not None and not self.single:
-            img = np.clip(img.astype(np.float32) * self.gains[i] + 0.5, 0, 255).astype(np.uint8)
+            table = np.clip(np.arange(256) * self.gains[i] + 0.5, 0, 255).astype(np.uint8)
+            img = cv2.LUT(np.ascontiguousarray(img), table)
         if self.blur:
             img = cv2.GaussianBlur(img, (0, 0), self.blur)
         return np.ascontiguousarray(img)
 
-    def _weight(self, i, px):
+    def _weight(self, px):
         """1 at the centre of the photo, 0 at its edge or outside it."""
         w, h = self.size
         u = np.abs(px[..., 0] / (w - 1) * 2 - 1)
@@ -119,40 +121,44 @@ class Mosaic:
         X, Y = np.meshgrid(np.linspace(x0, x1, n), np.linspace(y0, y1, n))
         coarse = np.stack([X, Y], -1)
         z = self.surface.at(coarse)
-        W = np.stack([self._weight(i, ground_to_pixel(self.poses[i], self.lens, self.size, coarse, z))
+        W = np.stack([self._weight(ground_to_pixel(self.poses[i], self.lens, self.size, coarse, z))
                       for i in near])
         top = W.max(0)
         if top.max() <= 0:
             near = near[:0]
-        use = near[((W > 0) & (W >= top - 0.08)).any((1, 2))] if len(near) else near
+        use = near[((W > 0) & (W >= top - 0.05)).any((1, 2))] if len(near) else near
         if not len(use):
             return None
-        X, Y = np.meshgrid(x0 + np.arange(w) * self.gsd, y0 - np.arange(h) * self.gsd)
+        # The way from map to photo is smooth, so work it out every 16 pixels and interpolate.
+        nx, ny = (w - 2) // GRID + 2, (h - 2) // GRID + 2
+        X, Y = np.meshgrid(x0 + np.arange(nx) * GRID * self.gsd, y0 - np.arange(ny) * GRID * self.gsd)
         grid = np.stack([X, Y], -1)
         z = self.surface.at(grid)
+        gx, gy = np.meshgrid(np.arange(w, dtype=np.float32) / GRID, np.arange(h, dtype=np.float32) / GRID)
         bands = 1 if self.single else 3
         total = np.zeros((h, w), np.float32)
         acc = np.zeros((h, w, bands), np.float32)
         for i in use:
-            px = ground_to_pixel(self.poses[i], self.lens, self.size, grid, z)
-            weight = self._weight(i, px).astype(np.float32)
+            px = ground_to_pixel(self.poses[i], self.lens, self.size, grid, z).astype(np.float32)
+            px = cv2.remap(px, gx, gy, cv2.INTER_LINEAR)
+            weight = self._weight(px).astype(np.float32)
             if not weight.any():
                 continue
             img = cache.get(int(i))
             k = np.array([img.shape[1] / self.size[0], img.shape[0] / self.size[1]])
             px = ((px + 0.5) * k - 0.5).astype(np.float32)
-            v = cv2.remap(img, px[..., 0], px[..., 1], cv2.INTER_LINEAR,
-                          borderMode=cv2.BORDER_REPLICATE).astype(np.float32).reshape(h, w, bands)
+            v = cv2.remap(img, px, None, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+            v = v.astype(np.float32).reshape(h, w, bands)
             if self.pick_one:  # every temperature comes from one photo, never a mixture
                 better = weight > total
                 total[better] = weight[better]
                 acc[better] = v[better]
             else:              # a narrow soft seam where two photos are equally close
-                weight = weight**24 * 1e6 + (weight > 0) * 1e-20
+                weight = weight**48 * 1e6 + (weight > 0) * 1e-30
                 total += weight
                 acc += v * weight[..., None]
         if not self.pick_one:
-            acc /= np.maximum(total, 1e-30)[..., None]
+            acc /= np.maximum(total, 1e-36)[..., None]
         hit = total > 0
         if self.single:
             return np.where(hit, acc[..., 0], NODATA)[None].astype(np.float32)
@@ -177,7 +183,7 @@ class Mosaic:
             profile.update(count=1, dtype="float32", nodata=NODATA, predictor=3)
         else:
             profile.update(count=4, dtype="uint8", photometric="RGB", alpha="YES", predictor=2)
-        cache = PhotoCache(self._load, memory_gb * 0.35 * 1024**3)
+        cache = PhotoCache(self._load, memory_gb * 0.3 * 1024**3)
         with gdal_env(memory_gb, threads), ThreadPoolExecutor(threads) as pool:
             if not done:
                 with rasterio.open(part, "w", **profile):
@@ -210,7 +216,7 @@ def finish_cog(src, out, tags, memory_gb, threads):
             d.update_tags(**tags)
             kind = d.dtypes[0]
         rasterio.shutil.copy(src, tmp, driver="COG", COMPRESS="DEFLATE", BLOCKSIZE=str(BLOCK),
-                             PREDICTOR="YES", BIGTIFF="IF_SAFER", NUM_THREADS=str(threads),
+                             PREDICTOR="YES", LEVEL="3", BIGTIFF="IF_SAFER", NUM_THREADS=str(threads),
                              OVERVIEW_RESAMPLING="AVERAGE" if kind == "float32" else "BILINEAR")
     os.replace(tmp, out)
 
