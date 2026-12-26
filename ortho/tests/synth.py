@@ -207,7 +207,7 @@ def mosaic_error(site, tif, layer, reach_m=3.0, side_m=12.0, step_m=9.0):
     """Offsets of a finished mosaic from the known site, by comparing small windows."""
     from rasterio.windows import from_bounds
     H, W = site.panel.shape
-    out = []
+    out, maps = [], []
     with rasterio.open(tif) as d:
         k = max(1, round(d.res[0] / site.res))
         res = site.res * k
@@ -225,7 +225,16 @@ def mosaic_error(site, tif, layer, reach_m=3.0, side_m=12.0, step_m=9.0):
                              out_shape=(d.count, n + 2 * r, n + 2 * r),
                              resampling=rasterio.enums.Resampling.bilinear).astype(np.float32)
                 got = got[:3].mean(0) if d.count > 1 else got[0]
-                s = cv2.matchTemplate(got, want, cv2.TM_CCOEFF_NORMED)
-                _, best, _, (cx, cy) = cv2.minMaxLoc(s)
-                out.append(((cx - r) * res, -(cy - r) * res, best))
+                maps.append(cv2.matchTemplate(got, want, cv2.TM_CCOEFF_NORMED))
+    peak = lambda m: np.unravel_index(m.argmax(), m.shape)
+    # A window can hold nothing but rows that look like the next row. Its best place then says
+    # nothing, so it counts as moved only if the place shared by all windows fits clearly worse.
+    shared = np.median([peak(m) for m in maps], axis=0)
+    yy, xx = np.mgrid[:maps[0].shape[0], :maps[0].shape[1]]
+    near = np.hypot(yy - shared[0], xx - shared[1]) <= 0.5 / res
+    for m in maps:
+        close = np.where(near, m, -1)
+        pick = close if close.max() > m.max() - 0.02 else m
+        cy, cx = peak(pick)
+        out.append(((cx - r) * res, -(cy - r) * res, float(pick[cy, cx])))
     return np.array(out)
