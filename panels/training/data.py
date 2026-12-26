@@ -94,6 +94,26 @@ def restyle_ground(rng, im, polys):
     return im * a + ground.astype(np.float32) * (1 - a)
 
 
+def add_glare(rng, im, polys):
+    """Sun glare in RGB, or whole overheated modules in thermal: a few neighbours washed out, strongest in the middle."""
+    c = np.array([q.mean(0) for q in polys])
+    inside = np.nonzero((c > 0).all(1) & (c < np.array(im.shape[1::-1])).all(1))[0]
+    if len(inside) == 0:
+        return im
+    i = rng.choice(inside)
+    side = np.linalg.norm(polys[i][1] - polys[i][0]) + np.linalg.norm(polys[i][2] - polys[i][1])
+    near = np.argsort(np.linalg.norm(c - c[i], axis=1))[:int(rng.integers(1, 6))]
+    a = np.zeros(im.shape[:2], np.float32)
+    top = rng.uniform(0.7, 1.0)
+    shrink = rng.uniform(0.86, 1.0)                        # frames often stay visible
+    for j in near:
+        v = top * np.exp(-(np.linalg.norm(c[j] - c[i]) / side) ** 2 * rng.uniform(0.3, 3))
+        cv2.fillConvexPoly(a, np.round(((polys[j] - c[j]) * shrink + c[j]) * 16).astype(np.int32), float(v), cv2.LINE_AA, 4)
+    a *= 1 + 0.25 * cv2.GaussianBlur(rng.standard_normal(a.shape).astype(np.float32), (0, 0), 2)
+    a = np.clip(a, 0, 1).reshape(a.shape + (1,) * (im.ndim - 2))
+    return im * (1 - a) + float(im.max()) * a
+
+
 def augment(rng, img, valid, polys, ignore, size, scale=(0.6, 1.4), perspective=0.0002):
     """Random rotation, scale, flip, slight perspective, contrast, drop-outs. Returns a size x size crop."""
     h, w = img.shape[:2]
@@ -125,6 +145,8 @@ def augment(rng, img, valid, polys, ignore, size, scale=(0.6, 1.4), perspective=
         im = -im
     if im.ndim == 2 and rng.random() < 0.4:
         im = restyle_ground(rng, im, polys + ignore)
+    if len(polys) and rng.random() < 0.25:
+        im = add_glare(rng, im, polys)
     if rng.random() < 0.3:                                 # uneven tone curve
         a0, k0 = float(im.min()), float(np.ptp(im)) + 1e-6
         im = a0 + k0 * np.clip((im - a0) / k0, 0, 1) ** rng.uniform(0.5, 2)
