@@ -63,6 +63,7 @@ If both mosaics exist, run each one separately and compare the counts. A large d
 | `isolated`, `unplaced` | A real single module, or a false find? |
 | `irregular_table` | Do the outlines follow the modules? Often a seam or warp in the mosaic. |
 | `nodata_edge` | Module cut off by the edge of the flight. A better flight is needed, not a decision. |
+| `weak_table` | The whole table scored low: often ground or modules unlike the training data. Are they modules at all? |
 | `odd_size` | Different module type, or something else? |
 
 4. Write decisions to a copy, `panels.reviewed.geojson`: set `needs_review` to `false` for confirmed modules and delete false ones. Do not renumber the remaining modules. Keep the original file.
@@ -70,7 +71,7 @@ If both mosaics exist, run each one separately and compare the counts. A large d
 
 ## When the result looks wrong
 
-- **No or few modules:** check `working_gsd_m` in the report. If the mosaic is coarser than about 10 cm per pixel, modules are too small to separate. Fly lower.
+- **No or few modules:** check `working_gsd_m` in the report. The network works at 5 cm per pixel; on a much coarser mosaic modules may be too small to separate (not tested). Fly lower.
 - **Wrong scale:** the coordinate system may be wrong. Pass `--module-size`.
 - **Many false finds on roofs:** windows and skylights are the usual cause. Look at `isolated` and `weak` first.
 - **Numbers changed since the last flight:** `--previous` was not used, or the mosaics are more than 5 m apart. See `previous.shift_m` and `previous.agreement`.
