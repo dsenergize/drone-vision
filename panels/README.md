@@ -93,7 +93,7 @@ Measured on a 4-core cloud machine, not on the target computer.
 
 ### Not tested
 
-A real full mosaic (all real tests use single photos), real repeat flights of one site, the GPU option, the target computer, and mosaics coarser than about 7 cm per pixel. The rebuild script was checked step by step, not run from start to end.
+A real full mosaic (all real tests use single photos), real repeat flights of one site, the GPU option, the target computer, and how coarse a mosaic may be. The rebuild script was checked step by step, not run from start to end.
 
 All figures: `results/run1.json` (version 1) and `results/run2.json`.
 
