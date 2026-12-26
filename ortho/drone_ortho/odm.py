@@ -20,16 +20,35 @@ from PIL import Image
 from rasterio.windows import Window
 
 from . import Refused
+from .geometry import pixel_to_ground, to_map
 from .mosaic import BLOCK, NODATA, finish_cog, gdal_env
 
 IMAGE = "opendronemap/odm:3.6.2"
 KELVIN_STEP = 0.01
 
 
-def split_size(memory_gb, megapixels):
-    """Photos per part. 77 photos of 18 megapixels peaked at 3.5 GB, and ODM adds overlap to
-    every part, so 40 at 4 GB leaves room. OpenDroneMap's own table says the same."""
-    return max(20, int(10 * memory_gb * min(2.0, 20 / max(megapixels, 1))))
+def most_photos(max_memory_gb, megapixels):
+    """Photos ODM can take at once. Measured: 77 of 18 MP peaked at 3.5 GB, 134 of 20 MP failed at 4 GB."""
+    return max(20, int(17 * max_memory_gb * min(2.0, 20 / megapixels)))
+
+
+def split_size(xy, most, reach_m):
+    """(photos per part before overlap, overlap in metres), so that a part with its overlap
+    holds at most `most`. The overlap is two photo spacings, but no more than reach_m.
+
+    ODM adds every photo within `overlap_m` of a part to it. On a small site that can double
+    or triple the part, which is what decides the memory.
+    """
+    if len(xy) <= most:
+        return len(xy), reach_m
+    area = max(float(cv2.contourArea(cv2.convexHull(np.float32(xy - xy.mean(0))))), 1.0)
+    density = len(xy) / area
+    overlap_m = min(reach_m, 2 / math.sqrt(density))
+    for split in range(most, 10, -1):
+        side = math.sqrt(split / density)
+        if density * (side**2 + 4 * side * overlap_m + math.pi * overlap_m**2) <= most:
+            return split, overlap_m
+    return 10, overlap_m
 
 
 def docker_ready(image):
@@ -82,10 +101,76 @@ def stage(cam, reader, project):
         f.write("\n".join(geo) + "\n")
 
 
-def options(cam, gsd, opts, overlap_m, use_geo, gcp):
+def pick_solver(cam):
+    """'planar' for straight-down photos from an even height, else 'incremental'.
+
+    From such photos alone the lens distortion cannot be told from a curved site, and the
+    incremental solver then bends the site into a dome. The planar solver starts from a plane.
+    """
+    if any(p.off_nadir is None or p.off_nadir > 10 or p.rel_alt is None for p in cam.photos):
+        return "incremental"
+    h = np.array([p.rel_alt for p in cam.photos])
+    return "planar" if np.ptp(np.percentile(h, [5, 95])) < 0.1 * np.median(h) else "incremental"
+
+
+def dome_check(cam, project):
+    """Compare ODM's camera tilts with the gimbal's to find a site bent into a dome or bowl.
+
+    A single gimbal reading is off by a degree or so, but a tilt that grows steadily away from
+    the middle of the site is a mistake of the reconstruction. Returns None if not measurable.
+    """
+    if cam.prior is None or any("sensefly" in p.angle_source for p in cam.photos):
+        return None    # no gimbal, or a camera fixed in a wing whose angles are too rough
+    # Where each photo should look, sideways per metre of height, by its gimbal.
+    middle = np.array([[(cam.size[0] - 1) / 2, (cam.size[1] - 1) / 2]])
+    look = {os.path.splitext(_stage_name(p))[0]:
+            (pixel_to_ground(pose, np.array([cam.focal, 0, 0]), cam.size, middle)[0] - pose[:2]) / pose[2]
+            for p, pose in zip(cam.photos, cam.prior)}
+    folders = sorted(glob.glob(os.path.join(project, "submodels", "submodel_*"))) or [project]
+    worst = None
+    for folder in folders:
+        path = os.path.join(folder, "opensfm", "reconstruction.json")
+        if not os.path.exists(path):
+            continue
+        with open(path) as f:
+            parts = json.load(f)
+        for part in parts:
+            place, gap = [], []
+            ground = np.median([q["coordinates"][2] for q in part["points"].values()] or [0])
+            for name, shot in part["shots"].items():
+                wanted = look.get(os.path.splitext(name)[0])
+                if wanted is None:
+                    continue
+                R = cv2.Rodrigues(np.array(shot["rotation"], float))[0]
+                c, axis = -R.T @ np.array(shot["translation"]), R[2]
+                if axis[2] > -0.5:
+                    continue
+                h = c[2] - ground
+                place.append(c[:2])
+                gap.append((axis[:2] / -axis[2] - wanted) * h)
+            if len(place) < 12:
+                continue
+            place, gap = np.array(place), np.array(gap)
+            q = place - place.mean(0)
+            keep = np.ones(len(q), bool)
+            for _ in range(4):
+                d = gap - np.median(gap[keep], axis=0)
+                k = float((q[keep] * d[keep]).sum() / (q[keep] ** 2).sum())
+                r = np.linalg.norm(d - k * q, axis=1)
+                keep = r <= 3 * np.median(r[keep]) + 1e-6
+            reach = float(np.percentile(np.linalg.norm(q, axis=1), 90))
+            found = dict(stretch_percent=round(100 * k, 2), error_at_edge_m=round(abs(k) * reach, 2))
+            if worst is None or found["error_at_edge_m"] > worst["error_at_edge_m"]:
+                worst = found
+    return worst
+
+
+def options(cam, crs, gsd, opts, overlap_m, use_geo, gcp):
     """Command line for ODM, set for a small shared machine."""
     mp = cam.size[0] * cam.size[1] / 1e6
-    split = opts.split or split_size(opts.max_memory_gb, mp)
+    xy = np.column_stack(to_map(crs, [p.lon for p in cam.photos], [p.lat for p in cam.photos]))
+    split, overlap_m = split_size(xy, most_photos(opts.max_memory_gb, mp), overlap_m)
+    split = opts.split or split
     sigma = float(np.median([p.sigma_xy or 1.5 for p in cam.photos]))
     args = [
         "--fast-orthophoto", "--skip-3dmodel", "--skip-report", "--optimize-disk-space",
@@ -96,10 +181,14 @@ def options(cam, gsd, opts, overlap_m, use_geo, gcp):
         "--gps-accuracy", f"{max(sigma, 0.05):.3f}",
         "--orthophoto-resolution", f"{gsd * 100:.3f}",
         "--orthophoto-compression", "DEFLATE",
+        "--sfm-algorithm", opts.solver if opts.solver != "auto" else pick_solver(cam),
     ]
     if len(cam.photos) > split:
         args += ["--split", str(split), "--split-overlap", str(math.ceil(overlap_m))]
     if use_geo:
+        # Evening out colours between photos would change temperatures, by almost 2 degrees C at
+        # the hottest spots of a synthetic site.
+        args += ["--texturing-skip-global-seam-leveling", "--merge-skip-blending"]
         args += ["--geo", "/datasets/project/geo.txt"]
     if gcp:
         args += ["--gcp", "/datasets/project/gcp_list.txt"]
@@ -214,7 +303,7 @@ def run_camera(cam, reader, crs, out, work, opts, gsd, overlap_m, points, log):
                       for n, px, py in seen if n in names]
         with open(os.path.join(project, "gcp_list.txt"), "w") as f:
             f.write("\n".join(lines) + "\n")
-    args, split = options(cam, gsd, opts, overlap_m, reader.radiometric, bool(points))
+    args, split = options(cam, crs, gsd, opts, overlap_m, reader.radiometric, bool(points))
     ortho = os.path.join(project, "odm_orthophoto", "odm_orthophoto.tif")
     log_path = os.path.join(work, cam.name, "odm.log")
     code, peak, seconds = 0, None, 0.0
@@ -242,4 +331,4 @@ def run_camera(cam, reader, crs, out, work, opts, gsd, overlap_m, points, log):
                 parts=len(glob.glob(os.path.join(project, "submodels", "submodel_*"))) or 1,
                 odm=dict(image=opts.odm_image, options=args, licence="AGPL-3.0, run as a separate program",
                          peak_memory_gb=peak, seconds=seconds),
-                left_out_by_odm=left_out)
+                left_out_by_odm=left_out, dome=dome_check(cam, project))

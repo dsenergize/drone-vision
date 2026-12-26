@@ -276,15 +276,55 @@ def test_cog_check(tmp_path):
         assert d.tags()["RADIOMETRIC"] == "YES" and d.nodata == -9999
 
 
-def test_odm_split_follows_memory(tmp_path):
+def test_odm_parts_hold_with_their_overlap():
+    x, y = np.meshgrid(np.arange(20) * 10.0, np.arange(15) * 10.0)
+    xy = np.column_stack([x.ravel(), y.ravel()])
+    most = odm.most_photos(4, 20)
+    split, overlap = odm.split_size(xy, most, 40.0)
+    assert 10 < split < most and overlap < 25
+    # A square part of `split` photos in the middle, with everything within the overlap.
+    half = 5.0 * np.sqrt(split)
+    d = np.linalg.norm(np.maximum(np.abs(xy - [95, 75]) - half, 0), axis=1)
+    assert (d <= overlap).sum() <= 1.15 * most
+    assert odm.split_size(xy[:50], most, 40.0)[0] == 50                # small sites stay whole
+    assert odm.most_photos(8, 20) == 2 * most
+
+
+def test_odm_solver_and_options(tmp_path):
     import argparse
     cam, = group_cameras([photo(tmp_path, f"DJI_{i}_T.jpg") for i in range(3)])
-    cam.photos = cam.photos * 100
-    o = argparse.Namespace(split=None, max_memory_gb=4.0, threads=3)
-    args, split = odm.options(cam, 0.05, o, 30.2, True, False)
-    assert args[args.index("--split") + 1] == str(split) and args[args.index("--split-overlap") + 1] == "31"
-    assert odm.split_size(8, 20) == 2 * odm.split_size(4, 20)
+    o = argparse.Namespace(split=1, max_memory_gb=4.0, threads=3, solver="auto")
+    args, split = odm.options(cam, utm_crs(47, 9.7), 0.05, o, 30.2, True, False)
+    assert split == 1 and args[args.index("--split") + 1] == "1"
     assert args[args.index("--max-concurrency") + 1] == "1"
+    assert args[args.index("--sfm-algorithm") + 1] == odm.pick_solver(cam) == "planar"
+    assert "--texturing-skip-global-seam-leveling" in args            # keeps temperatures
+    cam.photos[0].tilt = 15.0
+    assert odm.pick_solver(cam) == "incremental"
+
+
+@pytest.mark.parametrize("bend", [0.0, -0.03])
+def test_a_bent_site_is_noticed(tmp_path, bend):
+    """Cameras in the right place whose tilt grows away from the middle, as in a dome."""
+    import json
+    names = [f"DJI_{i}_T.jpg" for i in range(30)]
+    cam, = group_cameras([photo(tmp_path, n) for n in names])
+    x, y = np.meshgrid(np.arange(6) * 10.0, np.arange(5) * 10.0)
+    cam.prior = np.column_stack([x.ravel(), y.ravel(), np.full(30, 35.0), np.zeros((30, 3))])
+    cam.focal, shots = 760.0, {}
+    for p, pose in zip(cam.photos, cam.prior):
+        axis = np.array([*(bend * (pose[:2] - [25, 20]) / 35), -1.0])
+        axis /= np.linalg.norm(axis)
+        right = np.cross([0, -1.0, 0], axis)
+        right /= np.linalg.norm(right)
+        R = np.array([right, np.cross(axis, right), axis])
+        t = -R @ np.array([pose[0], pose[1], 435.0])
+        shots[p.name] = dict(rotation=cv2.Rodrigues(R)[0].ravel().tolist(), translation=t.tolist())
+    os.makedirs(tmp_path / "p" / "opensfm")
+    with open(tmp_path / "p" / "opensfm" / "reconstruction.json", "w") as f:
+        json.dump([dict(shots=shots, points={"1": dict(coordinates=[0, 0, 400.0])})], f)
+    found = odm.dome_check(cam, str(tmp_path / "p"))
+    assert found["stretch_percent"] == pytest.approx(100 * bend, abs=0.1)
 
 
 def test_odm_gets_temperatures_without_loss(tmp_path):

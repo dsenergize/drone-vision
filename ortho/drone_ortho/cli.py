@@ -38,6 +38,9 @@ def build_parser():
         p.add_argument("--keep-work", action="store_true", help="keep the temporary files")
         if mode == "accurate":
             p.add_argument("--split", type=int, help="photos per part (default: from memory)")
+            p.add_argument("--solver", choices=["auto", "planar", "incremental"], default="auto",
+                           help="how ODM places cameras: planar for flat sites photographed "
+                                "straight down, incremental otherwise")
             p.add_argument("--odm-image", default=None)
     p = sub.add_parser("align", help="move thermal.tif onto rgb.tif")
     p.add_argument("rgb"), p.add_argument("thermal"), common(p)
@@ -160,12 +163,18 @@ def run(a):
                 refuse_low_overlap(cam.name, choose_pairs(poses, lens, cam.size)[1])
                 gsd = a.gsd or float(np.median(ground_size(poses, lens)))
                 shape = outline(poses[0], lens, cam.size)
-                reach = 0.6 * float(np.linalg.norm(shape[0] - shape[2]))
+                reach = 0.2 * float(np.linalg.norm(shape[0] - shape[2]))
             else:
                 report["warnings"].append(f"{cam.name}: no angles or focal length, so overlap was "
                                           "not checked before running")
-                gsd, reach = a.gsd or 0.02, 100.0
+                gsd, reach = a.gsd or 0.02, 30.0
             section = odm.run_camera(cam, reader, crs, out, work, a, gsd, reach, used, log)
+            dome = section["dome"]
+            if dome and dome["error_at_edge_m"] > 0.4:
+                report["warnings"].append(
+                    f"{cam.name}: OpenDroneMap bent the site; positions near its edge are off by "
+                    f"about {dome['error_at_edge_m']} m. Try the other --solver or mode quick, and "
+                    "add some tilted photos or ground control points to the next flight")
         else:
             section, poses, lens, surface = quick.run_camera(cam, reader, crs, out, work, a, used, log)
             if section["placed_by_geotag_only"]:
