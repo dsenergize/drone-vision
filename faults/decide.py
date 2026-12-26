@@ -66,7 +66,7 @@ def decide(probs, model, finding, used, too_coarse, rate, crops_only=False):
     else:
         fam = FAMILY.get(finding.fault_type)
         agree = p_fault >= t["fault_above"] and fam is not None and fam == FAMILY.get(kind)
-        if fam == "module" or fam == "substring" or not FAMILY.get(kind) == fam:
+        if fam in ("module", "substring") or FAMILY.get(kind) != fam or share < t["type_above"]:
             d.fault_type = finding.fault_type       # measured temperature step beats the guess
         if fam == "module" and finding.sure:
             agree = True                            # one crop cannot show this, the neighbours can

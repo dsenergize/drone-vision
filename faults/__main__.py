@@ -270,7 +270,9 @@ def run_crops(a):
                 features.append({"type": "Feature", "geometry": None, "properties": {
                     "panel_id": pid, "fault_type": d.fault_type, "source": "thermal", "confidence": round(d.confidence, 4),
                     "delta_t_c": None, "severity": severity(d.fault_type, None), "needs_review": d.needs_review}})
-    warn = ["single crops: a panel or string that is evenly hot cannot be told from a normal one without its neighbours"]
+    warn = ["single crops: a panel or string that is evenly hot cannot be told from a normal one without its neighbours",
+            "single crops from a new camera or site: on a second source the classifier flagged 89% of normal panels. "
+            "Check a sample by hand before using these results"]
     return features, records, warn
 
 
