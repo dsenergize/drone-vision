@@ -1,0 +1,519 @@
+{
+ "about": "Version 2, model of commit b59b54f. fresh = PVIS stations 005, 006, 032, opened once after freezing. The other real sets were already used to guide version 2.",
+ "fresh_v2": {
+  "images": 32,
+  "sites": 3,
+  "modules": 4051,
+  "found": 3909,
+  "found_share": [
+   0.9649,
+   0.9066,
+   0.999
+  ],
+  "false": 398,
+  "false_share": [
+   0.0924,
+   0.0139,
+   0.1694
+  ],
+  "false_not_flagged": 108,
+  "iou_mean": 0.873,
+  "iou_p5": 0.723,
+  "review_share": 0.0994,
+  "tables": 171,
+  "tables_ok": 116,
+  "tables_share": [
+   0.6784,
+   0.551,
+   0.8409
+  ],
+  "whole": 40,
+  "whole_ok": 25,
+  "whole_share": [
+   0.625,
+   0.3714,
+   0.9487
+  ]
+ },
+ "fresh_v1": {
+  "images": 32,
+  "sites": 3,
+  "modules": 4051,
+  "found": 3904,
+  "found_share": [
+   0.9637,
+   0.9089,
+   0.9995
+  ],
+  "false": 404,
+  "false_share": [
+   0.0938,
+   0.0179,
+   0.1784
+  ],
+  "false_not_flagged": 73,
+  "iou_mean": 0.871,
+  "iou_p5": 0.709,
+  "review_share": 0.1086,
+  "tables": 171,
+  "tables_ok": 113,
+  "tables_share": [
+   0.6608,
+   0.5159,
+   0.8505
+  ],
+  "whole": 40,
+  "whole_ok": 27,
+  "whole_share": [
+   0.675,
+   0.4285,
+   0.9444
+  ]
+ },
+ "fresh_v2_without_grid": {
+  "images": 32,
+  "sites": 3,
+  "modules": 4051,
+  "found": 3921,
+  "found_share": [
+   0.9679,
+   0.9073,
+   0.9991
+  ],
+  "false": 345,
+  "false_share": [
+   0.0809,
+   0.0084,
+   0.16
+  ],
+  "false_not_flagged": 345,
+  "iou_mean": 0.899,
+  "iou_p5": 0.783,
+  "review_share": 0.0
+ },
+ "fresh_v2_by_station": {
+  "test005": {
+   "images": 20,
+   "sites": 1,
+   "modules": 1426,
+   "found": 1320,
+   "found_share": [
+    0.9257,
+    0.802,
+    0.9987
+   ],
+   "false": 19,
+   "false_share": [
+    0.0142,
+    0.0021,
+    0.0337
+   ],
+   "false_not_flagged": 6,
+   "iou_mean": 0.916,
+   "iou_p5": 0.866,
+   "review_share": 0.0657,
+   "tables": 79,
+   "tables_ok": 60,
+   "tables_share": [
+    0.7595,
+    0.54,
+    0.946
+   ],
+   "whole": 8,
+   "whole_ok": 6,
+   "whole_share": [
+    0.75,
+    0.4286,
+    1.0
+   ]
+  },
+  "test006": {
+   "images": 4,
+   "sites": 1,
+   "modules": 919,
+   "found": 919,
+   "found_share": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "false": 145,
+   "false_share": [
+    0.1363,
+    0.0035,
+    0.238
+   ],
+   "false_not_flagged": 51,
+   "iou_mean": 0.898,
+   "iou_p5": 0.878,
+   "review_share": 0.0883,
+   "tables": 9,
+   "tables_ok": 6,
+   "tables_share": [
+    0.6667,
+    0.5,
+    1.0
+   ],
+   "whole": 1,
+   "whole_ok": 1,
+   "whole_share": [
+    1.0,
+    0.0,
+    1.0
+   ]
+  },
+  "test032": {
+   "images": 8,
+   "sites": 1,
+   "modules": 1706,
+   "found": 1670,
+   "found_share": [
+    0.9789,
+    0.9372,
+    1.0
+   ],
+   "false": 234,
+   "false_share": [
+    0.1229,
+    0.0067,
+    0.3088
+   ],
+   "false_not_flagged": 51,
+   "iou_mean": 0.824,
+   "iou_p5": 0.692,
+   "review_share": 0.1292,
+   "tables": 83,
+   "tables_ok": 50,
+   "tables_share": [
+    0.6024,
+    0.4509,
+    0.8136
+   ],
+   "whole": 31,
+   "whole_ok": 18,
+   "whole_share": [
+    0.5806,
+    0.25,
+    0.9615
+   ]
+  }
+ },
+ "fresh_v1_by_station": {
+  "test005": {
+   "images": 20,
+   "sites": 1,
+   "modules": 1426,
+   "found": 1335,
+   "found_share": [
+    0.9362,
+    0.8296,
+    1.0
+   ],
+   "false": 56,
+   "false_share": [
+    0.0403,
+    0.0036,
+    0.1032
+   ],
+   "false_not_flagged": 9,
+   "iou_mean": 0.909,
+   "iou_p5": 0.829,
+   "review_share": 0.0697,
+   "tables": 79,
+   "tables_ok": 63,
+   "tables_share": [
+    0.7975,
+    0.5652,
+    0.9857
+   ],
+   "whole": 8,
+   "whole_ok": 6,
+   "whole_share": [
+    0.75,
+    0.4286,
+    1.0
+   ]
+  },
+  "test006": {
+   "images": 4,
+   "sites": 1,
+   "modules": 919,
+   "found": 919,
+   "found_share": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "false": 53,
+   "false_share": [
+    0.0545,
+    0.0,
+    0.1044
+   ],
+   "false_not_flagged": 1,
+   "iou_mean": 0.899,
+   "iou_p5": 0.88,
+   "review_share": 0.0545,
+   "tables": 9,
+   "tables_ok": 8,
+   "tables_share": [
+    0.8889,
+    0.625,
+    1.0
+   ],
+   "whole": 1,
+   "whole_ok": 1,
+   "whole_share": [
+    1.0,
+    0.0,
+    1.0
+   ]
+  },
+  "test032": {
+   "images": 8,
+   "sites": 1,
+   "modules": 1706,
+   "found": 1650,
+   "found_share": [
+    0.9672,
+    0.9008,
+    1.0
+   ],
+   "false": 295,
+   "false_share": [
+    0.1517,
+    0.0028,
+    0.3342
+   ],
+   "false_not_flagged": 63,
+   "iou_mean": 0.825,
+   "iou_p5": 0.675,
+   "review_share": 0.1635,
+   "tables": 83,
+   "tables_ok": 42,
+   "tables_share": [
+    0.506,
+    0.3535,
+    0.7119
+   ],
+   "whole": 31,
+   "whole_ok": 20,
+   "whole_share": [
+    0.6452,
+    0.3158,
+    0.9584
+   ]
+  }
+ },
+ "sindos_C": {
+  "images": 51,
+  "sites": 1,
+  "modules": 1302,
+  "found": 1300,
+  "found_share": [
+   0.9985,
+   0.9966,
+   1.0
+  ],
+  "false": 2,
+  "false_share": [
+   0.0015,
+   0.0,
+   0.0037
+  ],
+  "false_not_flagged": 0,
+  "iou_mean": 0.889,
+  "iou_p5": 0.805,
+  "review_share": 0.0108,
+  "tables": 149,
+  "tables_ok": 99,
+  "tables_share": [
+   0.6644,
+   0.3805,
+   0.9896
+  ],
+  "whole": 23,
+  "whole_ok": 0,
+  "whole_share": [
+   0.0,
+   0.0,
+   0.0
+  ]
+ },
+ "pvis_test": {
+  "images": 90,
+  "sites": 5,
+  "modules": 10861,
+  "found": 10203,
+  "found_share": [
+   0.9394,
+   0.8984,
+   0.9682
+  ],
+  "false": 778,
+  "false_share": [
+   0.0708,
+   0.048,
+   0.0987
+  ],
+  "false_not_flagged": 256,
+  "iou_mean": 0.902,
+  "iou_p5": 0.773,
+  "review_share": 0.1212,
+  "tables": 613,
+  "tables_ok": 310,
+  "tables_share": [
+   0.5057,
+   0.3917,
+   0.6287
+  ],
+  "whole": 226,
+  "whole_ok": 79,
+  "whole_share": [
+   0.3496,
+   0.2272,
+   0.5145
+  ]
+ },
+ "ostrava": {
+  "images": 8,
+  "sites": 2,
+  "modules": 187,
+  "found": 175,
+  "found_share": [
+   0.9358,
+   0.8993,
+   0.9682
+  ],
+  "false": 0,
+  "false_share": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "false_not_flagged": 0,
+  "iou_mean": 0.893,
+  "iou_p5": 0.825,
+  "review_share": 0.0286,
+  "tables": 21,
+  "tables_ok": 16,
+  "tables_share": [
+   0.7619,
+   0.6316,
+   0.9
+  ],
+  "whole": 0,
+  "whole_ok": 0,
+  "whole_share": [
+   null,
+   null,
+   null
+  ]
+ },
+ "india": {
+  "images": 8,
+  "sites": 8,
+  "modules": 454,
+  "found": 427,
+  "found_share": [
+   0.9405,
+   0.8194,
+   1.0
+  ],
+  "false": 0,
+  "false_share": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "false_not_flagged": 0,
+  "iou_mean": 0.847,
+  "iou_p5": 0.727,
+  "review_share": 0.1358,
+  "tables": 18,
+  "tables_ok": 13,
+  "tables_share": [
+   0.7222,
+   0.3636,
+   1.0
+  ],
+  "whole": 0,
+  "whole_ok": 0,
+  "whole_share": [
+   null,
+   null,
+   null
+  ]
+ },
+ "synthetic": {
+  "images": 40,
+  "sites": 40,
+  "modules": 18959,
+  "found": 18941,
+  "found_share": [
+   0.9991,
+   0.9978,
+   0.9998
+  ],
+  "false": 387,
+  "false_share": [
+   0.02,
+   0.0122,
+   0.029
+  ],
+  "false_not_flagged": 225,
+  "iou_mean": 0.948,
+  "iou_p5": 0.88,
+  "review_share": 0.0241,
+  "tables": 1010,
+  "tables_ok": 822,
+  "tables_share": [
+   0.8139,
+   0.7512,
+   0.8658
+  ],
+  "whole": 400,
+  "whole_ok": 333,
+  "whole_share": [
+   0.8325,
+   0.7471,
+   0.8933
+  ]
+ },
+ "speed": [
+  {
+   "mosaic_px": [
+    12288,
+    8192
+   ],
+   "area_ha": 25.166,
+   "modules_true": 53496,
+   "modules_found": 53657,
+   "seconds": {
+    "network": 45.6,
+    "grid_and_output": 21.1
+   },
+   "seconds_per_ha": 2.65,
+   "seconds_per_1000_modules": 1.24,
+   "peak_memory_gb": 0.67,
+   "threads": 3
+  },
+  {
+   "mosaic_px": [
+    12288,
+    8192
+   ],
+   "area_ha": 25.166,
+   "modules_true": 53496,
+   "modules_found": 53704,
+   "seconds": {
+    "network": 51.0,
+    "grid_and_output": 21.1
+   },
+   "seconds_per_ha": 2.86,
+   "seconds_per_1000_modules": 1.34,
+   "peak_memory_gb": 1.09,
+   "threads": 3
+  }
+ ]
+}
