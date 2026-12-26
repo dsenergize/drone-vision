@@ -49,7 +49,7 @@ no GPU, often with a second job running beside them. **Nothing has been run on t
 | Helenenschacht, RTK, 20 MP, 1.1 cm per pixel | `quick` | 166 of 176 | 0.085 m in the mosaic, 0.048 m for the camera positions; 5 points | 6.0 min | 2.5 GB |
 | the same | `accurate`, 9 parts | 166 of 176 | 0.20 m in the mosaic; 5 points | 51 min | 3.8 GB |
 | Sheffield Cross, ordinary GPS, 12 MP, 2.6 cm | `quick` | 172 of 172 | 1.9 m in the mosaic (3 of 5 points found), 2.9 m for the camera positions (5 points) | 7.9 min | 2.4 GB |
-| the same, 3 control points used | `quick` | 172 of 172 | 0.88 m in the mosaic; 2 other points. The tool's own estimate was 0.92 m | 7 min | 2.4 GB |
+| the same, 3 control points used | `quick` | 172 of 172 | 0.88 m in the mosaic; 2 other points. The tool's own estimate was 0.92 m | 7.9 min | 2.4 GB |
 | Aukerman, ordinary GPS, 18 MP, 2.7 cm | `quick` | 77 of 77 | no check points | 4.3 min | 2.4 GB |
 
 - No check point was used to make the mosaic it checks.
@@ -175,7 +175,7 @@ pip install -r ortho/requirements-dev.txt
 cd ortho && python -m pytest -q
 ```
 
-About 6 minutes. They cover metadata, map maths, temperatures, file checks, whole runs on synthetic sites,
+About 4 minutes. They cover metadata, map maths, temperatures, file checks, whole runs on synthetic sites,
 thermal onto RGB, control points, a killed run that continues, and refusals. Runs of OpenDroneMap are not part of the tests.
 
 Not tested: real thermal files of any maker, a real solar site, terrain with strong relief in `quick`, the
