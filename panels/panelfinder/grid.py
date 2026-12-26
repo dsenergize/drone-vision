@@ -17,6 +17,7 @@ from scipy.spatial import cKDTree
 
 LINK_GAP = 0.45       # x S: largest gap between neighbours considered (about 0.3 m)
 SPLIT_GAP = 0.12      # x S: a joint wider than the others by this much separates two tables
+WEAK_TABLE = 0.6      # mean detector score below which a whole table goes to review
 FILL, FILL_REVIEW = 0.5, 0.25   # mask evidence for a module the detector missed
 
 
@@ -70,8 +71,8 @@ def link(d, L, S):
     a, b = (v * um).sum(1), (v * vm).sum(1)
     l, s = (L[i] + L[j]) / 2, (S[i] + S[j]) / 2
     ga, gb = (abs(a) - l) / s, (abs(b) - s) / s
-    e0 = (ga > -0.2) & (ga < LINK_GAP) & (abs(b) < 0.2 * s)
-    e1 = (gb > -0.2) & (gb < LINK_GAP) & (abs(a) < 0.35 * s)
+    e0 = (ga > -0.32) & (ga < LINK_GAP) & (abs(b) < 0.2 * s)
+    e1 = (gb > -0.32) & (gb < LINK_GAP) & (abs(a) < 0.35 * s)
     out = []
     for e, g, off, t, ax in ((e0, ga, b, a, 0), (e1, gb, a, b, 1)):
         out.append(np.column_stack([i[e], j[e], np.full(e.sum(), ax), np.sign(t[e]), abs(g[e]) + abs(off[e]) / s[e] + 0.01, g[e]]))
@@ -289,7 +290,7 @@ def split_joints(d, ij, L, S, mask=None, stride=2):
     s0 = float(np.median(S))
     for ax, size in ((0, L), (1, S)):
         look = {tuple(q): k for k, q in enumerate(ij)}
-        joints = {}
+        joints, open_ = {}, set()
         for q, k in look.items():
             n = look.get((q[0] + (ax == 0), q[1] + (ax == 1)))
             if n is not None:
@@ -300,7 +301,10 @@ def split_joints(d, ij, L, S, mask=None, stride=2):
             w = np.array([x[0] for x in v]) / s0
             if mask is not None and np.median(w) > SPLIT_GAP:
                 c = np.array([(d[a, :2] + d[b, :2]) / 2 for _, a, b in v])
-                if np.median(sample(mask, c, stride)) > 0.6:
+                seen = np.median(sample(mask, c, stride))
+                if seen < 0.5 and np.median(w) > 0.15:
+                    open_.add(q)            # ground shows between the modules
+                elif seen > 0.6:
                     w = w - np.median(w) + min(np.median(w), 0.04)
             joints[q] = w
         g = {k: np.median(v) for k, v in joints.items()}
@@ -309,7 +313,7 @@ def split_joints(d, ij, L, S, mask=None, stride=2):
         noise = 1.48 * np.median(abs(single)) if len(single) >= 5 else 0.0
         base = np.median(vals) if len(vals) >= 3 else min(vals.min(), 0.04)
         for k in sorted(g):
-            if g[k] - base > max(SPLIT_GAP if len(vals) >= 3 else 0.17, 4.5 * noise / np.sqrt(len(joints[k]))):
+            if k in open_ or g[k] - base > max(SPLIT_GAP if len(vals) >= 3 else 0.17, 4.5 * noise / np.sqrt(len(joints[k]))):
                 lab = lab * 2 + (ij[:, ax] > k)
     return np.unique(lab, axis=0, return_inverse=True)[1].ravel() if lab.any() else lab
 
@@ -374,7 +378,10 @@ def build(d, mask, stride, weak=0.3):
 
 
 def _drop_overlaps(tables, limit=0.25):
-    """Remove recovered modules that cover a detected one (or a recovered one of a larger table)."""
+    """Remove recovered modules that cover a detected one. When two recovered ones collide, the one
+    with more detected neighbours in its own grid stays.
+
+    A lone weak detection is the exception: there the grid place with good evidence stays."""
     from cv2 import intersectConvexConvex
     if len(tables) == 0:
         return
@@ -382,6 +389,13 @@ def _drop_overlaps(tables, limit=0.25):
     n = np.concatenate([np.arange(len(x.xy)) for x in tables])
     c = np.concatenate([x.corners for x in tables])
     rec = np.concatenate([x.recovered for x in tables])
+    lone = np.concatenate([(len(x.xy) <= 2) & (x.score < 0.6) for x in tables])
+    ev = np.concatenate([x.mask for x in tables])
+    support = []
+    for x in tables:
+        have = {tuple(q) for q in x.ij[~x.recovered]}
+        support += [sum((q[0] + a, q[1] + b) in have for a in (-1, 0, 1) for b in (-1, 0, 1)) for q in x.ij]
+    rank = [(s_, -i) for s_, i in zip(support, t)]
     if not rec.any():
         return
     area = np.linalg.norm(c[:, 1] - c[:, 0], axis=1) * np.linalg.norm(c[:, 3] - c[:, 0], axis=1)
@@ -391,9 +405,12 @@ def _drop_overlaps(tables, limit=0.25):
     drop = np.zeros(len(c), bool)
     for i in np.nonzero(rec)[0]:
         for j in tree.query_ball_point(mid[i], reach[i]):
-            if t[j] == t[i] or drop[j] or (rec[j] and t[j] > t[i]):
+            if t[j] == t[i] or drop[j] or (rec[j] and rank[j] < rank[i]):
                 continue
             if intersectConvexConvex(c[i].astype(np.float32), c[j].astype(np.float32))[0] > limit * min(area[i], area[j]):
+                if lone[j] and not lone[i] and ev[i] > 0.6:
+                    drop[j] = True
+                    continue
                 drop[i] = True
                 break
     for i in np.unique(t[drop]):
@@ -402,6 +419,7 @@ def _drop_overlaps(tables, limit=0.25):
         for a in ("ij", "xy", "corners", "score", "mask", "recovered"):
             setattr(x, a, getattr(x, a)[keep])
         x.review = [r for r, k in zip(x.review, keep) if k]
+    tables[:] = [x for x in tables if len(x.xy)]
 
 
 def _merge(groups, d, L, S, mask, stride):
@@ -541,7 +559,8 @@ def _bridge_absent(groups, d, L, S):
 def _complete(d, k, ij, size, s, f, mask, stride, claimed, used, free, gap_ends=()):
     """Fit the lattice, recover missed modules inside it and beyond its edges."""
     score = {tuple(q): float(d[i, 5]) for q, i in zip(ij, k)}
-    recovered, reasons, empty = {}, {}, []
+    recovered, empty = {}, []
+    mean = float(np.mean(list(score.values())))
 
     def try_cells(cells, grow):
         cells = [c for c in cells if c not in score and c not in recovered]
@@ -562,8 +581,9 @@ def _complete(d, k, ij, size, s, f, mask, stride, claimed, used, free, gap_ends=
         return n
 
     lo, hi = ij.min(0), ij.max(0)
-    try_cells([(a, b) for a in range(lo[0], hi[0] + 1) for b in range(lo[1], hi[1] + 1)], False)
-    if len(k) >= 3:
+    if mean >= WEAK_TABLE - 0.1:        # a doubtful table must not add modules of its own
+        try_cells([(a, b) for a in range(lo[0], hi[0] + 1) for b in range(lo[1], hi[1] + 1)], False)
+    if len(k) >= 3 and mean >= WEAK_TABLE:
         for _ in range(12):             # grow while whole module-sized pieces of mask continue the lattice
             have = np.array(list(score) + list(recovered))
             ring = {(a + da, b + db) for a, b in have for da, db in ((1, 0), (-1, 0), (0, 1), (0, -1))}
@@ -597,6 +617,8 @@ def _complete(d, k, ij, size, s, f, mask, stride, claimed, used, free, gap_ends=
             why.add("recovered_weak")
         if not rec[q] and sc[q] < 0.35 and m[q] < 0.6:
             why.add("weak")
+        if mean < WEAK_TABLE:
+            why.add("weak_table")
         if any((c[0] + a, c[1] + b) in doubtful for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))):
             why.add("table_edge")
         if c in at_gap:

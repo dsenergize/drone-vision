@@ -22,6 +22,7 @@ MODEL = Path(__file__).resolve().parents[1] / "models" / "panels.onnx"
 REASONS = {
     "recovered_weak": "added by the grid where the image shows a module only faintly",
     "weak": "the detector was unsure",
+    "weak_table": "the detector was unsure about the whole table: perhaps windows, roof lights or faint modules",
     "table_edge": "something like a partial module continues past this end of the table",
     "gap_in_row": "next to an empty place one or two modules wide: an absent module or a gap between two tables",
     "isolated": "one or two modules without a table around them",

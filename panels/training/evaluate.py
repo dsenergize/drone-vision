@@ -10,6 +10,7 @@ Counting rules
 * table correct: every labelled module of a table found, nothing extra, same rows and columns.
   The real labels of Sindos and PVIS carry no table numbers; the reference follows from which
   labelled outlines touch (reference_tables, separate from the tool's own code).
+  Tables cut by the image border have no complete truth, so "whole" counts only the others.
   The Ostrava rows and the India tables were numbered by hand.
 """
 import argparse
@@ -178,6 +179,13 @@ def evaluate_image(net, f, auto_scale, raw_only=False):
         rt = {t: n for n, t in enumerate(ok)}
         g = M.tables_correct(rc[keep], tr[ok], [(re[p], rt[t], v) for p, t, v in pairs if p in re and t in rt], tt[ok].tolist(), tab[keep].tolist())
         r["tables"], r["tables_ok"] = len(g), int(sum(g.values()))
+        # whole tables: no labelled module near the image border or near a module without a usable label
+        from shapely.geometry import Polygon, box as rect
+        from shapely.ops import unary_union
+        cut = unary_union([rect(0, 0, W, H).boundary] + [Polygon(q).convex_hull for q in m["ignore"] if len(q) >= 3])
+        near = {tt[t] for t in ok if Polygon(T[t]).distance(cut) < 0.5 * np.linalg.norm(T[t][1] - T[t][0])}
+        whole = [v for k_, v in g.items() if k_ not in near]
+        r["whole"], r["whole_ok"] = len(whole), int(sum(whole))
     return r, P, T, rev
 
 
@@ -195,6 +203,7 @@ def summary(rs):
     if any("tables" in r for r in rs):
         out["tables"], out["tables_ok"] = sum(k("tables")), sum(k("tables_ok"))
         out["tables_share"] = p(M.cluster_ci(k("tables_ok"), k("tables")))
+        out["whole"], out["whole_ok"], out["whole_share"] = sum(k("whole")), sum(k("whole_ok")), p(M.cluster_ci(k("whole_ok"), k("whole")))
     return out
 
 
