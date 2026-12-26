@@ -70,6 +70,30 @@ def targets(polys, h, w, ignore_polys=()):
     return dict(hm=hm, mask=mask.astype(np.float32), reg=reg, w=wr, ignore=ign.astype(np.float32))
 
 
+def restyle_ground(rng, im, polys):
+    """Swap the look of the ground around the modules of a one-band image: brighter or darker, with
+    speckle from fine gravel to bushes. Public thermal data shows few kinds of ground; sites have many."""
+    m = np.zeros(im.shape, np.uint8)
+    for q in polys:
+        cv2.fillPoly(m, [np.round(q).astype(np.int32)], 1)
+    if m.mean() < 0.03:
+        return im
+    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+    on, sd = im[m > 0], None
+    mean, sd = float(on.mean()), float(on.std()) + 0.02 * float(np.ptp(im)) + 1e-3
+    step = sd * rng.uniform(1.5, 8)
+    g = np.zeros(im.shape, np.float32)
+    for sig in np.exp(rng.uniform(np.log(0.7), np.log(9), int(rng.integers(1, 4)))):
+        n = cv2.GaussianBlur(rng.standard_normal(im.shape).astype(np.float32), (0, 0), sig)
+        g += n / (n.std() + 1e-6) * rng.uniform(0.3, 1)
+    g *= step * rng.uniform(0.05, 0.9) / (g.std() + 1e-6)
+    ground = mean + step * rng.choice([-1, 1]) + g
+    if rng.random() < 0.5:                                 # keep some of the real structure
+        ground += (im - float(im[m == 0].mean() if (m == 0).any() else mean)) * rng.uniform(0.3, 1)
+    a = cv2.GaussianBlur(m.astype(np.float32), (0, 0), rng.uniform(0.5, 1.2))
+    return im * a + ground.astype(np.float32) * (1 - a)
+
+
 def augment(rng, img, valid, polys, ignore, size, scale=(0.6, 1.4), perspective=0.0002):
     """Random rotation, scale, flip, slight perspective, contrast, drop-outs. Returns a size x size crop."""
     h, w = img.shape[:2]
@@ -95,10 +119,15 @@ def augment(rng, img, valid, polys, ignore, size, scale=(0.6, 1.4), perspective=
     im = im.astype(np.float32)
     if im.ndim == 3:
         im = im * rng.uniform(0.8, 1.2, 3).astype(np.float32)
-        if rng.random() < 0.25:
+        if rng.random() < 0.35:
             im = pp.to_gray(im)
     if im.ndim == 2 and rng.random() < 0.3:
         im = -im
+    if im.ndim == 2 and rng.random() < 0.4:
+        im = restyle_ground(rng, im, polys + ignore)
+    if rng.random() < 0.3:                                 # uneven tone curve
+        a0, k0 = float(im.min()), float(np.ptp(im)) + 1e-6
+        im = a0 + k0 * np.clip((im - a0) / k0, 0, 1) ** rng.uniform(0.5, 2)
     if rng.random() < 0.3:
         im = cv2.GaussianBlur(im, (0, 0), rng.uniform(0.4, 1.3))
     lo, hi = pp.global_stats(pp.to_gray(im), va)

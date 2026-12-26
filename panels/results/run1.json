@@ -1,0 +1,441 @@
+{
+ "sindos_C": {
+  "images": 51,
+  "sites": 1,
+  "modules": 1302,
+  "found": 1295,
+  "found_share": [
+   0.9946,
+   0.9897,
+   0.999
+  ],
+  "false": 3,
+  "false_share": [
+   0.0023,
+   0.0,
+   0.0057
+  ],
+  "false_not_flagged": 0,
+  "iou_mean": 0.888,
+  "iou_p5": 0.806,
+  "review_share": 0.0424,
+  "tables": 149,
+  "tables_ok": 97,
+  "tables_share": [
+   0.651,
+   0.3605,
+   0.982
+  ],
+  "whole": 23,
+  "whole_ok": 0,
+  "whole_share": [
+   0.0,
+   0.0,
+   0.0
+  ]
+ },
+ "pvis_test": {
+  "images": 90,
+  "sites": 5,
+  "modules": 10861,
+  "found": 10135,
+  "found_share": [
+   0.9332,
+   0.8985,
+   0.9601
+  ],
+  "false": 735,
+  "false_share": [
+   0.0676,
+   0.0501,
+   0.0877
+  ],
+  "false_not_flagged": 127,
+  "iou_mean": 0.896,
+  "iou_p5": 0.726,
+  "review_share": 0.139,
+  "tables": 613,
+  "tables_ok": 292,
+  "tables_share": [
+   0.4763,
+   0.3748,
+   0.5852
+  ],
+  "whole": 226,
+  "whole_ok": 81,
+  "whole_share": [
+   0.3584,
+   0.2267,
+   0.5279
+  ]
+ },
+ "ostrava": {
+  "images": 8,
+  "sites": 2,
+  "modules": 187,
+  "found": 172,
+  "found_share": [
+   0.9198,
+   0.8812,
+   0.9528
+  ],
+  "false": 0,
+  "false_share": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "false_not_flagged": 0,
+  "iou_mean": 0.869,
+  "iou_p5": 0.762,
+  "review_share": 0.093,
+  "tables": 21,
+  "tables_ok": 15,
+  "tables_share": [
+   0.7143,
+   0.5789,
+   0.8462
+  ],
+  "whole": 0,
+  "whole_ok": 0,
+  "whole_share": [
+   null,
+   null,
+   null
+  ]
+ },
+ "india": {
+  "images": 8,
+  "sites": 8,
+  "modules": 454,
+  "found": 411,
+  "found_share": [
+   0.9053,
+   0.7686,
+   0.9931
+  ],
+  "false": 1,
+  "false_share": [
+   0.0024,
+   0.0,
+   0.0126
+  ],
+  "false_not_flagged": 0,
+  "iou_mean": 0.844,
+  "iou_p5": 0.726,
+  "review_share": 0.233,
+  "tables": 18,
+  "tables_ok": 10,
+  "tables_share": [
+   0.5556,
+   0.3333,
+   0.8333
+  ],
+  "whole": 0,
+  "whole_ok": 0,
+  "whole_share": [
+   null,
+   null,
+   null
+  ]
+ },
+ "synth": {
+  "images": 40,
+  "sites": 40,
+  "modules": 18959,
+  "found": 18940,
+  "found_share": [
+   0.999,
+   0.9977,
+   0.9999
+  ],
+  "false": 326,
+  "false_share": [
+   0.0169,
+   0.011,
+   0.0245
+  ],
+  "false_not_flagged": 173,
+  "iou_mean": 0.946,
+  "iou_p5": 0.879,
+  "review_share": 0.0242,
+  "tables": 1010,
+  "tables_ok": 841,
+  "tables_share": [
+   0.8327,
+   0.7841,
+   0.8757
+  ],
+  "whole": 400,
+  "whole_ok": 334,
+  "whole_share": [
+   0.835,
+   0.7603,
+   0.8929
+  ]
+ },
+ "pvis_by_station": {
+  "test022": {
+   "images": 21,
+   "sites": 1,
+   "modules": 3108,
+   "found": 3060,
+   "found_share": [
+    0.9846,
+    0.9708,
+    0.9953
+   ],
+   "false": 161,
+   "false_share": [
+    0.05,
+    0.0225,
+    0.0798
+   ],
+   "false_not_flagged": 27,
+   "iou_mean": 0.923,
+   "iou_p5": 0.88,
+   "review_share": 0.082,
+   "tables": 183,
+   "tables_ok": 128,
+   "tables_share": [
+    0.6995,
+    0.5454,
+    0.8343
+   ],
+   "whole": 43,
+   "whole_ok": 33,
+   "whole_share": [
+    0.7674,
+    0.5384,
+    0.92
+   ]
+  },
+  "test024": {
+   "images": 21,
+   "sites": 1,
+   "modules": 3400,
+   "found": 3289,
+   "found_share": [
+    0.9674,
+    0.9469,
+    0.9838
+   ],
+   "false": 250,
+   "false_share": [
+    0.0706,
+    0.0429,
+    0.1082
+   ],
+   "false_not_flagged": 38,
+   "iou_mean": 0.896,
+   "iou_p5": 0.763,
+   "review_share": 0.1161,
+   "tables": 71,
+   "tables_ok": 55,
+   "tables_share": [
+    0.7746,
+    0.6667,
+    0.8667
+   ],
+   "whole": 15,
+   "whole_ok": 10,
+   "whole_share": [
+    0.6667,
+    0.2857,
+    1.0
+   ]
+  },
+  "test028": {
+   "images": 11,
+   "sites": 1,
+   "modules": 519,
+   "found": 437,
+   "found_share": [
+    0.842,
+    0.7361,
+    0.9455
+   ],
+   "false": 37,
+   "false_share": [
+    0.0781,
+    0.016,
+    0.1429
+   ],
+   "false_not_flagged": 11,
+   "iou_mean": 0.823,
+   "iou_p5": 0.596,
+   "review_share": 0.2278,
+   "tables": 42,
+   "tables_ok": 18,
+   "tables_share": [
+    0.4286,
+    0.25,
+    0.6038
+   ],
+   "whole": 16,
+   "whole_ok": 9,
+   "whole_share": [
+    0.5625,
+    0.0,
+    1.0
+   ]
+  },
+  "test030": {
+   "images": 23,
+   "sites": 1,
+   "modules": 1639,
+   "found": 1161,
+   "found_share": [
+    0.7084,
+    0.6077,
+    0.8211
+   ],
+   "false": 233,
+   "false_share": [
+    0.1671,
+    0.1129,
+    0.2235
+   ],
+   "false_not_flagged": 42,
+   "iou_mean": 0.835,
+   "iou_p5": 0.619,
+   "review_share": 0.4627,
+   "tables": 248,
+   "tables_ok": 45,
+   "tables_share": [
+    0.1815,
+    0.1269,
+    0.2692
+   ],
+   "whole": 134,
+   "whole_ok": 17,
+   "whole_share": [
+    0.1269,
+    0.0543,
+    0.2301
+   ]
+  },
+  "test031": {
+   "images": 14,
+   "sites": 1,
+   "modules": 2195,
+   "found": 2188,
+   "found_share": [
+    0.9968,
+    0.9899,
+    1.0
+   ],
+   "false": 54,
+   "false_share": [
+    0.0241,
+    0.0073,
+    0.0466
+   ],
+   "false_not_flagged": 9,
+   "iou_mean": 0.907,
+   "iou_p5": 0.842,
+   "review_share": 0.037,
+   "tables": 69,
+   "tables_ok": 46,
+   "tables_share": [
+    0.6667,
+    0.4125,
+    0.8837
+   ],
+   "whole": 18,
+   "whole_ok": 12,
+   "whole_share": [
+    0.6667,
+    0.0,
+    0.9167
+   ]
+  }
+ },
+ "without_grid": {
+  "sindos_C": {
+   "images": 51,
+   "sites": 1,
+   "modules": 1302,
+   "found": 1291,
+   "found_share": [
+    0.9916,
+    0.9838,
+    0.9965
+   ],
+   "false": 2,
+   "false_share": [
+    0.0015,
+    0.0,
+    0.0055
+   ],
+   "false_not_flagged": 2,
+   "iou_mean": 0.884,
+   "iou_p5": 0.782,
+   "review_share": 0.0
+  },
+  "pvis_test": {
+   "images": 90,
+   "sites": 5,
+   "modules": 10861,
+   "found": 10151,
+   "found_share": [
+    0.9346,
+    0.8994,
+    0.9618
+   ],
+   "false": 616,
+   "false_share": [
+    0.0572,
+    0.0404,
+    0.0766
+   ],
+   "false_not_flagged": 616,
+   "iou_mean": 0.877,
+   "iou_p5": 0.702,
+   "review_share": 0.0
+  },
+  "ostrava": {
+   "images": 8,
+   "sites": 2,
+   "modules": 187,
+   "found": 171,
+   "found_share": [
+    0.9144,
+    0.8806,
+    0.9399
+   ],
+   "false": 1,
+   "false_share": [
+    0.0058,
+    0.0,
+    0.0169
+   ],
+   "false_not_flagged": 1,
+   "iou_mean": 0.794,
+   "iou_p5": 0.65,
+   "review_share": 0.0
+  },
+  "india": {
+   "images": 8,
+   "sites": 8,
+   "modules": 454,
+   "found": 395,
+   "found_share": [
+    0.87,
+    0.7111,
+    0.9809
+   ],
+   "false": 1,
+   "false_share": [
+    0.0025,
+    0.0,
+    0.0132
+   ],
+   "false_not_flagged": 1,
+   "iou_mean": 0.823,
+   "iou_p5": 0.703,
+   "review_share": 0.0
+  }
+ },
+ "about": "First and only run of version 1 on the held-out sets, model of commit d9a4af7."
+}
