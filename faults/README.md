@@ -245,7 +245,7 @@ Looked at and not used:
 | PVIS-10K, Zenodo 23886365 (22 rooftop plants, RGB) | CC BY 4.0 | panel outlines only, no faults |
 | Hugging Face Manishsahu53 (50 MW plant, India) | Apache 2.0 as stated | no labels |
 | Hugging Face hareshgautham/detect_solar_dust | – | access request needed |
-| [DTU PV plant, drone infrared](https://doi.org/10.11583/DTU.29665346.v1), defects confirmed by electroluminescence and IV curves | CC BY 4.0 | **best next test set**: the only one we found with electrically confirmed faults. The page is readable, the download host `ndownloader.figshare.com` is blocked here |
+| [DTU PV plant, drone infrared](https://doi.org/10.11583/DTU.29665346.v1), defects confirmed by electroluminescence and IV curves | CC BY 4.0 | **best next test set**: the only one we found with electrically confirmed faults. Not tested yet: the download (642 MB) ends at `s3q.ait.dtu.dk` on port 9000, and the cloud machine used here can only reach the standard HTTPS port |
 | [SolarFCD](https://arxiv.org/abs/2604.23662) | CC BY 4.0 as a whole, but one of its three parts is "Unknown" by its own table | a mix of a dust photo set, the web photos tested above and PVMD; its authors report that PVMD nearly vanished when duplicates were removed |
 | PV-Multi-Defect | upstream states none | grey images of panels, no aerial RGB |
 | Kaggle, Roboflow Universe, IEEE DataPort | varies | downloads need a login, or automated access is refused |
