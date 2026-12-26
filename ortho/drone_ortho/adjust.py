@@ -278,6 +278,7 @@ def adjust(prior, sigma, focal, size, results, points, gcps=(), work_px=1.0, log
         surf = Surface.from_points(free) if len(free) >= 10 else Surface.flat()
         return poses, g, X, surf, b
 
+    log(f"  adjusting {n} photos together")
     limit = max(0.4, 8 * gsd)    # metres; less than half a panel
     e = np.zeros(0)
     for step in range(5):

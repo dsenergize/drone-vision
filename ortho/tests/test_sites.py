@@ -10,7 +10,8 @@ import rasterio
 
 from drone_ortho.mosaic import check_cog
 from measure import run_quick, summary
-from synth import Site, fly, mosaic_error
+from drone_ortho.geometry import ground_to_pixel
+from synth import PANEL_HEIGHT, Site, fly, mosaic_error
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -122,3 +123,33 @@ def test_not_radiometric_is_tagged(tmp_path):
     assert run.returncode == 0, run.stderr
     with rasterio.open(tmp_path / "out" / "thermal.tif") as d:
         assert d.tags()["RADIOMETRIC"] == "NO" and d.dtypes[0] == "uint8" and d.count == 4
+
+
+def test_control_points_remove_the_shared_error(tmp_path):
+    """All geotags are 2.5 m off. Four control points must fix that; three others check it."""
+    site = Site((70, 50), seed=6)
+    truth, lens = fly(site, tmp_path / "in", "thermal", forward=0.75, side=0.65, bias=(2.0, -1.5))
+    size, c = (640, 512), np.array(site.centres)[:, :2]
+    corner = lambda x, y: c[np.linalg.norm(c - [site.x0 + x, site.y1 - y], axis=1).argmin()]
+
+    def write(path, places):
+        lines = ["EPSG:32632"]
+        for k, (x, y) in places.items():
+            g, n = corner(x, y), 0
+            for name, pose in truth.items():
+                px = ground_to_pixel(pose, lens, size, g, PANEL_HEIGHT)
+                if (px > 20).all() and (px < np.array(size) - 20).all() and n < 6:
+                    lines.append(f"{g[0]:.3f} {g[1]:.3f} 401.5 {px[0]:.2f} {px[1]:.2f} {name} {k}")
+                    n += 1
+        path.write_text("\n".join(lines) + "\n")
+    write(tmp_path / "gcp.txt", dict(a=(10, 10), b=(60, 10), c=(10, 40), d=(60, 40)))
+    write(tmp_path / "check.txt", dict(e=(35, 25), f=(20, 30), g=(50, 15)))
+    run = cli("quick", tmp_path / "in", tmp_path / "out", "--tiff-units", "celsius",
+              "--gcp", tmp_path / "gcp.txt", "--check-points", tmp_path / "check.txt")
+    assert run.returncode == 0, run.stderr + run.stdout
+    with open(tmp_path / "out" / "report.json") as f:
+        m = json.load(f)["mosaics"]["thermal"]
+    e = m["position_error"]
+    assert m["control_points_used"] == 4 and e["measured"]
+    assert e["check_points"]["camera_rmse_m"] < 0.25
+    assert e["horizontal_1sigma_m"] < 0.6          # the estimate comes from the points themselves

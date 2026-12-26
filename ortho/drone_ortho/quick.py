@@ -92,8 +92,17 @@ def run_camera(cam, reader, crs, out, work, opts, points, log):
     gcps = [((x, y, np.nan), [(index[n], (px, py)) for n, px, py in seen if n in index])
             for x, y, seen in points.values()]
     gcps = [q for q in gcps if q[1]]
-    fit = adjust(cam.prior, cam.sigma, cam.focal, cam.size, results, found, gcps,
-                 1 / work_scale(cam.size), log)
+    solve = lambda gcps: adjust(cam.prior, cam.sigma, cam.focal, cam.size, results, found, gcps,
+                                1 / work_scale(cam.size), log)
+    fit, spread = solve([]), None
+    if gcps:
+        # All geotags share one error. A few control points cannot pull hundreds of photos away
+        # from it, so first everything is moved by what the points show, then all is solved again.
+        off = gcp_offsets(gcps, fit, cam.size)
+        spread = left_out_error(off)
+        cam.prior[:, :2] -= off.mean(0)
+        log(f"  control points: moving the site by {np.hypot(*off.mean(0)):.2f} m")
+        fit = solve(gcps)
     poses, lens, ties, linked = fit["poses"], fit["lens"], fit["pairs"], fit["linked"]
     lab = groups(len(poses), [t[:2] for t in ties])
     parts = [int((lab == k).sum()) for k in np.unique(lab[linked])] if linked.any() else []
@@ -133,7 +142,8 @@ def run_camera(cam, reader, crs, out, work, opts, points, log):
         neighbour_mismatch_p95_m=round(float(np.percentile(err, 95)), 3) if len(err) else None,
         tie_point_residual_median_m=round(float(np.median(res)), 4) if len(res) else None,
         ground_height_range_m=[round(float(z.min()), 1), round(float(z.max()), 1)],
-        gcp_observations_used=len(gcps),
+        control_points_used=len(gcps),
+        control_point_error_m=None if spread is None else round(spread, 3),
     ), poses, lens, fit["surface"]
 
 
@@ -165,6 +175,21 @@ def _gains(cam, cache, found, ties):
     return solve_gains(cam.prior.shape[0], [t[:2] for t in ties], levels)
 
 
+def gcp_offsets(gcps, fit, size):
+    """Where the photos put each control point, minus where it was surveyed."""
+    return np.array([np.mean([fit["surface"].locate(fit["poses"][i], fit["lens"], size, np.array(q, float))
+                              for i, q in seen], axis=0) - (x, y) for (x, y, _), seen in gcps])
+
+
+def left_out_error(off):
+    """RMS error in placing each control point from the others alone. None below 2 points."""
+    n = len(off)
+    if n < 2:
+        return None
+    others = (off.sum(0) - off) / (n - 1)
+    return float(np.sqrt(((off - others) ** 2).sum(1).mean()))
+
+
 def slip_likely(section):
     """True when geotags are too scattered to say which of many equal-looking panels is right.
 
@@ -175,13 +200,14 @@ def slip_likely(section):
     return bool(m["pairs_ambiguous"] > 0.5 * m["pairs_tried"] and (section["geotag_scatter_m"] or 0) > 0.8)
 
 
-def estimated_error(cam, section, gcp_points):
+def estimated_error(cam, section):
     """What to expect on the ground. An estimate from the inputs, not a measurement."""
     share = rtk_share(cam.photos)
     s = float(np.median(cam.sigma[:, 0])) if cam.sigma is not None else 1.5
     inner = section.get("neighbour_mismatch_median_m") or 0.0
-    if gcp_points >= 3:
-        basis, absolute = "ground control points", math.hypot(0.03, inner)
+    if section.get("control_point_error_m") is not None:
+        basis = "how well each ground control point is predicted by the others"
+        absolute = math.hypot(section["control_point_error_m"], inner)
     elif share > 0.9:
         basis, absolute = "RTK geotags", math.hypot(max(s, 0.03) * math.sqrt(2), inner)
     else:

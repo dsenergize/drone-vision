@@ -170,6 +170,9 @@ def run(a):
                 gsd, reach = a.gsd or 0.02, 30.0
             section = odm.run_camera(cam, reader, crs, out, work, a, gsd, reach, used, log)
             dome = section["dome"]
+            if used:
+                report["warnings"].append(f"{cam.name}: the estimated error ignores the control points, "
+                                          "whose fit is not checked here; use --check-points")
             if dome and dome["error_at_edge_m"] > 0.4:
                 report["warnings"].append(
                     f"{cam.name}: OpenDroneMap bent the site; positions near its edge are off by "
@@ -191,12 +194,15 @@ def run(a):
                     "photo and most overlaps fit at several shifts, so whole groups of photos may "
                     "sit one panel off without being listed; use RTK photos or mode accurate, and "
                     "compare with known panels")
+            if used and section["control_points_used"] < 3:
+                report["warnings"].append(f"{cam.name}: only {section['control_points_used']} control "
+                                          "points are seen in its photos; use at least 3, well spread")
             if len(section["matching"]["separate_blocks"]) > 1:
                 report["warnings"].append(f"{cam.name}: matched photos form several separate "
                                           "blocks; steps are possible where blocks meet")
         section.update(file=os.path.basename(out), photos_used=n - len(section.get("left_out_by_odm", [])),
                        radiometric=reader.radiometric if cam.photos[0].kind == "thermal" else None)
-        section["position_error"] = quick.estimated_error(cam, section, len(used))
+        section["position_error"] = quick.estimated_error(cam, section)
         if poses is not None and checks:
             found = measure_points(out, cam, reader, checks, poses, lens, surface,
                                    solved=not accurate)
