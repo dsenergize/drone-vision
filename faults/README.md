@@ -245,9 +245,10 @@ Looked at and not used:
 | PVIS-10K, Zenodo 23886365 (22 rooftop plants, RGB) | CC BY 4.0 | panel outlines only, no faults |
 | Hugging Face Manishsahu53 (50 MW plant, India) | Apache 2.0 as stated | no labels |
 | Hugging Face hareshgautham/detect_solar_dust | – | access request needed |
-| SolarFCD | not confirmed at the source | on figshare and DFKI, not reachable |
+| [DTU PV plant, drone infrared](https://doi.org/10.11583/DTU.29665346.v1), defects confirmed by electroluminescence and IV curves | CC BY 4.0 | **best next test set**: the only one we found with electrically confirmed faults. The page is readable, the download host `ndownloader.figshare.com` is blocked here |
+| [SolarFCD](https://arxiv.org/abs/2604.23662) | CC BY 4.0 as a whole, but one of its three parts is "Unknown" by its own table | a mix of a dust photo set, the web photos tested above and PVMD; its authors report that PVMD nearly vanished when duplicates were removed |
 | PV-Multi-Defect | upstream states none | grey images of panels, no aerial RGB |
-| Kaggle, Roboflow Universe, IEEE DataPort | varies | login needed or not reachable |
+| Kaggle, Roboflow Universe, IEEE DataPort | varies | downloads need a login, or automated access is refused |
 
 Attribution required by CC BY 4.0: the two Zenodo datasets above, their authors as listed on the records. Changes made:
 panels cut out, rescaled, and for the Vietnamese set, outlines of unlabelled panels added by our own code.
