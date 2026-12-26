@@ -213,4 +213,6 @@ def estimated_error(cam, section):
     else:
         basis = "ordinary GPS geotags; their errors are shared by the whole flight and do not average out"
         absolute = math.hypot(s * math.sqrt(2), inner)
+    if section.get("dome"):      # zero in the middle of the site, largest at its edge
+        absolute = math.hypot(absolute, 0.5 * section["dome"]["error_at_edge_m"])
     return dict(horizontal_1sigma_m=round(absolute, 2), basis=basis, measured=False)

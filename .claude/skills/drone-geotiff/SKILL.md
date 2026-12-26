@@ -21,10 +21,11 @@ there, never from memory.
 | Situation | Mode |
 |---|---|
 | Flat or gently sloping site, straight-down photos, answer wanted soon, or no Docker | `quick` |
-| Hilly site, tall objects, photos without gimbal angles, or `quick` reports unmatched photos | `accurate` |
+| Hilly site, tall objects or forest, photos without gimbal angles, or `quick` reports many unmatched photos or several blocks | `accurate` |
 | Not sure | `quick` first, read the report, then decide |
 
-`accurate` runs OpenDroneMap (AGPL-3.0) in Docker as a separate program and is many times slower.
+On flat solar rows `accurate` is not more exact than `quick`; see the measurements in the README.
+It runs OpenDroneMap (AGPL-3.0) in Docker as a separate program, is much slower and needs disk space.
 Neither mode removes the GPS error shared by a whole flight. Only RTK or ground control points do.
 
 ## Run
@@ -78,10 +79,14 @@ Check in this order and tell the user what you find:
    mosaic can have steps.
 5. `could_be_one_panel_off` and `placed_by_geotag_only` (quick): faults seen in these photos may be
    assigned to the wrong panel. If either is more than a few photos, suggest `accurate`.
-6. `thermal_to_rgb`: panels found on one mosaic are used on the other, so
+   A warning that **whole groups of photos may sit one panel off** is worse: the photos are not
+   all listed. Do not hand out panel numbers from such a mosaic before comparing a few known panels.
+6. `dome` (accurate): `error_at_edge_m` above 0.4 gives a warning. Positions near the edge of the
+   site are off by about that much. Try the other `--solver`, or `quick`.
+7. `thermal_to_rgb`: panels found on one mosaic are used on the other, so
    `remaining_p95_m` must stay well under half a panel width (about 0.5 m). If `ambiguous` is
    true, the mosaics were **not** aligned; do not carry panels across.
-7. `mosaics.thermal.radiometric`: false means the thermal file is only a picture. No temperatures or
+8. `mosaics.thermal.radiometric`: false means the thermal file is only a picture. No temperatures or
    temperature differences may be stated from it.
 
 Check a file at any time:
