@@ -165,6 +165,16 @@ def _gains(cam, cache, found, ties):
     return solve_gains(cam.prior.shape[0], [t[:2] for t in ties], levels)
 
 
+def slip_likely(section):
+    """True when geotags are too scattered to say which of many equal-looking panels is right.
+
+    Seen on synthetic sites with 1.05 m panels all alike: no photo slipped at 0.7 m scatter,
+    19 of 60 did at 1.0 m, and few of those were flagged one by one.
+    """
+    m = section["matching"]
+    return bool(m["pairs_ambiguous"] > 0.5 * m["pairs_tried"] and (section["geotag_scatter_m"] or 0) > 0.8)
+
+
 def estimated_error(cam, section, gcp_points):
     """What to expect on the ground. An estimate from the inputs, not a measurement."""
     share = rtk_share(cam.photos)

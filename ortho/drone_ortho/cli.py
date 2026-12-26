@@ -176,6 +176,12 @@ def run(a):
                 k = len(section["could_be_one_panel_off"])
                 report["warnings"].append(f"{cam.name}: {k} photos fit almost as well one panel or "
                                           "row further along; see could_be_one_panel_off")
+            if quick.slip_likely(section):
+                report["warnings"].append(
+                    f"{cam.name}: the geotags scatter by {section['geotag_scatter_m']} m from photo to "
+                    "photo and most overlaps fit at several shifts, so whole groups of photos may "
+                    "sit one panel off without being listed; use RTK photos or mode accurate, and "
+                    "compare with known panels")
             if len(section["matching"]["separate_blocks"]) > 1:
                 report["warnings"].append(f"{cam.name}: matched photos form several separate "
                                           "blocks; steps are possible where blocks meet")

@@ -17,6 +17,8 @@ from rasterio.windows import Window, from_bounds
 from .match import masked_ncc
 from .mosaic import BLOCK, finish_cog, gdal_env
 
+MIN_LEAD = 4.0      # standard errors by which the best shift must beat every other one
+
 
 def _edges(d, window, shape, bounds=None):
     """Edge strength and valid mask of one window, read at the wanted resolution."""
@@ -45,21 +47,23 @@ def _window(d, x0, y0, x1, y1):
     return from_bounds(x0, y0, x1, y1, d.transform)
 
 
+def _part(line, k):
+    """Sub-pixel position of the peak near line[k], from a parabola."""
+    if not 0 < k < len(line) - 1:
+        return 0.0
+    a, b, c = line[k - 1], line[k], line[k + 1]
+    return float(np.clip(0.5 * (a - c) / min(a - 2 * b + c, -1e-9), -1, 1))
+
+
 def _peak(score):
     """Best shift with sub-pixel fit, its score, and the best score of a clearly different shift."""
     r = score.shape[0] // 2
     y, x = np.unravel_index(score.argmax(), score.shape)
     best = float(score[y, x])
-    fx = fy = 0.0
-    if 0 < x < 2 * r and 0 < y < 2 * r:
-        a, c = score[y, x - 1], score[y, x + 1]
-        fx = 0.5 * (a - c) / min(a - 2 * best + c, -1e-9)
-        a, c = score[y - 1, x], score[y + 1, x]
-        fy = 0.5 * (a - c) / min(a - 2 * best + c, -1e-9)
     yy, xx = np.mgrid[:2 * r + 1, :2 * r + 1]
     s = score.copy()
     s[(yy - y) ** 2 + (xx - x) ** 2 <= 16] = -1
-    return x + np.clip(fx, -1, 1) - r, y + np.clip(fy, -1, 1) - r, best, float(s.max())
+    return x + _part(score[y], x) - r, y + _part(score[:, x], y) - r, best, float(s.max())
 
 
 def _offset(rgb, th, box, gsd, reach_m, shift=(0.0, 0.0)):
@@ -73,6 +77,62 @@ def _offset(rgb, th, box, gsd, reach_m, shift=(0.0, 0.0)):
     dx, dy, best, second = _peak(masked_ncc(a[0], a[1], b[0], b[1], max(3, round(reach_m / gsd))))
     # b read at +dx fits a, so thermal lies dx too far: move it back.
     return shift[0] - dx * gsd, shift[1] + dy * gsd, best, second
+
+
+def _rivals(rgb, th, box, gsd, reach_m, block_m=5.0):
+    """Overall shift, and how surely it beats every other one.
+
+    On a solar field a shift by one panel still puts panel edges on panel edges, so its score
+    is close behind. What counts is whether the best shift wins steadily all over the site:
+    the site is cut into blocks, and the mean lead over a rival is divided by its standard
+    error. Returns dx, dy, score, best rival score and the smallest such lead.
+    """
+    x0, y0, x1, y1 = box
+    shape = (max(8, round((y1 - y0) / gsd)), max(8, round((x1 - x0) / gsd)))
+    a = _edges(rgb, _window(rgb, *box), shape)
+    b = _edges(th, _window(th, *box), shape)
+    if a is None or b is None:
+        return None
+    r = max(3, round(reach_m / gsd))
+    score = masked_ncc(a[0], a[1], b[0], b[1], r)
+    fx, fy, best, _ = _peak(score)
+    yy, xx = np.mgrid[:2 * r + 1, :2 * r + 1]
+    left, places = score.copy(), []
+    near = max(4.0, 0.3 / gsd)
+    for _ in range(12):
+        y, x = np.unravel_index(left.argmax(), left.shape)
+        if left[y, x] < 0.7 * best and places:
+            break
+        places.append((x - r + _part(score[y], x), y - r + _part(score[:, x], y), float(left[y, x])))
+        left[(yy - y) ** 2 + (xx - x) ** 2 <= near**2] = -1
+
+    def moved(dx, dy):
+        """Thermal read again at exactly this shift, so no rival suffers from lying between pixels."""
+        e = _edges(th, _window(th, x0 + dx * gsd, y0 - dy * gsd, x1 + dx * gsd, y1 - dy * gsd), shape)
+        return e if e else (np.zeros(shape, np.float32),) * 2
+
+    def product(q, ok):
+        p = a[0] - a[0][ok].mean()
+        q = q - q[ok].mean()
+        return p * q / (p[ok].std() * q[ok].std() + 1e-9) * ok
+
+    lead, n = math.inf, max(4, round(block_m / gsd))
+    top = moved(*places[0][:2])
+    for dx, dy, _ in places[1:]:
+        rival = moved(dx, dy)
+        ok = (a[1] > 0) & (top[1] > 0) & (rival[1] > 0)
+        if ok.sum() < 200:
+            continue
+        d = product(top[0], ok) - product(rival[0], ok)
+        rows = [(d[i:i + n, j:j + n].sum() / m, m) for i in range(0, shape[0], n)
+                for j in range(0, shape[1], n) if (m := ok[i:i + n, j:j + n].sum()) > 0.3 * n * n]
+        if len(rows) < 8:
+            lead = 0.0       # too small an area to tell
+            continue
+        v = np.array([x[0] for x in rows])
+        lead = min(lead, float(v.mean() / (v.std(ddof=1) / math.sqrt(len(v)) + 1e-9)))
+    second = places[1][2] if len(places) > 1 else 0.0
+    return -fx * gsd, fy * gsd, best, second, lead
 
 
 def common_box(rgb, th):
@@ -90,12 +150,12 @@ def measure(rgb, th, reach_m, local_reach_m=0.6, start=None, side_m=None):
     fine = max(rgb.res[0], th.res[0])
     whole = max(fine, max(x1 - x0, y1 - y0) / 1200)
     if start is None:
-        found = _offset(rgb, th, box, whole, reach_m)
+        found = _rivals(rgb, th, box, max(whole, 0.15), reach_m)
         if found is None:
             raise ValueError("the thermal and RGB mosaics have no usable common area")
-        dx, dy, best, second = found
-        overall = dict(dx=dx, dy=dy, score=best, runner_up=second,
-                       ambiguous=bool(best < 0.08 or second > 0.93 * best))
+        dx, dy, best, second, lead = found
+        overall = dict(dx=dx, dy=dy, score=best, runner_up=second, lead=min(lead, 99.0),
+                       ambiguous=bool(best < 0.08 or lead < MIN_LEAD))
     else:
         overall = dict(dx=start[0], dy=start[1])
     side = side_m or float(np.clip(max(x1 - x0, y1 - y0) / 6, 12, 60))
@@ -106,7 +166,7 @@ def measure(rgb, th, reach_m, local_reach_m=0.6, start=None, side_m=None):
     for r in range(0, ny, skip):
         for c in range(0, nx, skip):
             bx = (x0 + c * side, y1 - (r + 1) * side, x0 + (c + 1) * side, y1 - r * side)
-            o = _offset(rgb, th, bx, gsd, max(local_reach_m, 4 * whole), (overall["dx"], overall["dy"]))
+            o = _offset(rgb, th, bx, gsd, max(local_reach_m, 4 * max(whole, 0.15) if start is None else 0), (overall["dx"], overall["dy"]))
             if o and o[2] > 0.12 and o[3] < 0.93 * o[2]:
                 rows.append(((bx[0] + bx[2]) / 2, (bx[1] + bx[3]) / 2, o[0], o[1]))
     return overall, np.array(rows).reshape(-1, 4)
@@ -139,7 +199,9 @@ def align(rgb_path, th_path, memory_gb, threads, reach_m=6.0):
         out = dict(method="edges, RGB as reference", windows=len(rows),
                    offset_before_m=round(math.hypot(overall["dx"], overall["dy"]), 3),
                    shift_applied_m=None, remaining_median_m=None, remaining_p95_m=None,
-                   score=round(overall["score"], 3), ambiguous=overall["ambiguous"])
+                   score=round(overall["score"], 3),
+                   runner_up_score=round(overall["runner_up"], 3),
+                   lead_over_runner_up=round(overall["lead"], 1), ambiguous=overall["ambiguous"])
         if overall["ambiguous"]:
             out["note"] = ("Two or more shifts fit about equally well, so thermal was NOT moved. "
                            "Do not carry panels from one mosaic to the other without checking.")
