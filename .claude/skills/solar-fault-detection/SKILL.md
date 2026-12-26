@@ -65,7 +65,9 @@ the limits:
 
 - The new-plant results are the best guide to an unseen site. The InfraredSolarModules test comes from the same source
   as the training data and says little about a new site.
-- Labels were made by people looking at pictures. None was confirmed electrically.
+- Labels were made by people looking at pictures. Only the DTU test has electrically confirmed defects. It has no healthy
+  module, so its "43 of 43 flagged" is not an accuracy: single-image mode flags nearly everything.
+- Thermal photos taken in weak sun (well below 600 W/m²) hide even strong faults from the neighbour check.
 - At a real fault rate of 1 to 2%, a good share of flagged panels are false alarms. Quote the precision at that rate,
   not the balanced accuracy.
 - Not covered: thin film other than InfraredSolarModules, half-cut and glass-glass panels, low sun, wind, and mosaics

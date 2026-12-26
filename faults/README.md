@@ -26,6 +26,8 @@ needed. A stopped run goes on when the same command is given again.
   panels. That does not carry over to a new plant.
 - **Single crops from another source do not work yet**: 89.3% of normal sUAS panels were flagged. The order is good
   (AUC 0.976) but the limit is wrong for that source, so it must be set on labelled local images first.
+- On 43 modules with electrically confirmed defects, single-image mode flagged all 43, but it flags nearly everything.
+  Compared with neighbours, both strong faults were found and defects of about 1 K mostly were not.
 - Nothing trained for RGB is shipped.
 - The research track (adds PVF-10) was not better: 76.5% of faults flagged on the new plants, 97.1% accuracy.
 - Speed for 10,000 made-up panels with `--threads 3 --max-memory-gb 4` on a 4-core machine: 7.4 s per 1,000 panels for
@@ -198,6 +200,37 @@ The frames hold 5.8% faulty panels. Reweighted to a real fault rate:
 | Short-Circuit Module | 100.0% (21/21; 83.9–100.0) | 100.0% (21/21; 83.9–100.0) |
 | Normal | 89.3% (2,531/2,835; 88.1–90.4) | 90.2% (2,557/2,835; 89.0–91.3) |
 
+### Modules with electrically confirmed defects (DTU)
+
+43 single modules with electroluminescence images or IV curves (soiled ones: photos), each in 12 to 16 thermal images from 8 to
+20 m and at four levels of sunlight. Run after everything else, with the same frozen models. **The set holds no healthy
+module**, so it cannot give an accuracy or a false alarm rate. Counted per module, because images of one module are not
+independent; a module counts when more than half of its images do.
+
+**Single images (`--crops`)**: all 43 modules were flagged (43/43; 91.8–100%), both tracks. Read this together with the
+sUAS test, where the same mode also flagged 89% of normal panels: it flags nearly everything. Only 12 of 640 images
+gave an automatic answer (research: 7); the rest said "a person should look". It does not tell warm from cool either:
+461 of 461 images with a step below 3 K were flagged.
+
+**Against neighbours**: 24 modules hang in one table, so they can be compared with each other.
+
+| Defect | Modules | Median step in the module, 600 W/m² and more | Neighbour check finds | Whole tool flags, open | Whole tool flags, research |
+|---|---|---|---|---|---|
+| Short-circuited bypass diode | 2 | 25.6 K (all 7 such modules) | 2/2 | 2/2 | 2/2 |
+| Cell cracks | 8 | 0.8 K | 0/8 | 4/8 | 1/8 |
+| Cell interconnects | 8 | 1.3 K | 0/8 | 7/8 | 4/8 |
+| Potential-induced degradation (PID) | 6 | 0.9 K | 0/6 | 0/6 | 0/6 |
+
+- The neighbour check found the two diode faults in all 24 images from 600 W/m² up and in none of the 8 at 200 W/m².
+  Do not fly in weak sun.
+- Defects that warm the module by about 1 K are mostly invisible to the neighbour check, and what the classifier says
+  about them is not reliable. Cracked cells were never named as such, as intended: that needs electroluminescence.
+- Fault names are weak here: short-circuited diodes were called several hot cells or a possible broken module.
+- Two diode modules are too few to say how often such faults are caught in general.
+
+To repeat: unpack the archive, then
+`python -m faults.training.dtu_check --data "IRT DATASET" --model faults/models/open-thermal.onnx --out dtu.json`.
+
 ### From baseline to final, on validation data
 
 | Network | Faulty or normal, accuracy | 12 classes, accuracy | 12 classes, mean recall |
@@ -231,6 +264,7 @@ offer this as a detector.
 | [InfraredSolarModules](https://github.com/RaptorMaps/InfraredSolarModules), Raptor Maps, 20,000 crops | MIT | LICENSE in the repository | training, validation, test (both tracks) |
 | [Paired RGB-thermal UAV dataset of four PV plants in Vietnam](https://doi.org/10.5281/zenodo.23942610), part 1 | CC BY 4.0 | Zenodo record and README | plant TN19: training, validation, test. Plants TT, BIM2, TNDL: test only |
 | [sUAS Infrared Image Dataset for PV Module Fault Classification](https://zenodo.org/records/20860870), 3,675 crops | CC BY 4.0 | Zenodo record | test only |
+| [DTU PV plant, drone infrared](https://doi.org/10.11583/DTU.29665346.v1), 43 modules, 640 images | CC BY 4.0 | figshare record | test only; defects confirmed by electroluminescence or IV curves |
 | [PVF-10](https://github.com/wangbobby1026/PVF-Dataset), 5,579 crops | **non-commercial research only**; its licence names "algorithm evaluation" and "benchmarking" for commercial software as needing a paid licence | LICENSE.md in the repository | research track, training |
 | `Faulty_solar_panel` and a clean/dirty set, [re-uploaded on Hugging Face](https://huggingface.co/datasets/adityashirsatrao007/solar-dust-datasets-raw) | **none stated**, photos collected from the web | dataset page | research test for RGB, nothing kept |
 
@@ -245,12 +279,11 @@ Looked at and not used:
 | PVIS-10K, Zenodo 23886365 (22 rooftop plants, RGB) | CC BY 4.0 | panel outlines only, no faults |
 | Hugging Face Manishsahu53 (50 MW plant, India) | Apache 2.0 as stated | no labels |
 | Hugging Face hareshgautham/detect_solar_dust | – | access request needed |
-| [DTU PV plant, drone infrared](https://doi.org/10.11583/DTU.29665346.v1), defects confirmed by electroluminescence and IV curves | CC BY 4.0 | **best next test set**: the only one we found with electrically confirmed faults. Not tested yet: the download (642 MB) ends at `s3q.ait.dtu.dk` on port 9000, and the cloud machine used here can only reach the standard HTTPS port |
 | [SolarFCD](https://arxiv.org/abs/2604.23662) | CC BY 4.0 as a whole, but one of its three parts is "Unknown" by its own table | a mix of a dust photo set, the web photos tested above and PVMD; its authors report that PVMD nearly vanished when duplicates were removed |
 | PV-Multi-Defect | upstream states none | grey images of panels, no aerial RGB |
 | Kaggle, Roboflow Universe, IEEE DataPort | varies | downloads need a login, or automated access is refused |
 
-Attribution required by CC BY 4.0: the two Zenodo datasets above, their authors as listed on the records. Changes made:
+Attribution required by CC BY 4.0: the two Zenodo datasets and the DTU dataset above (contact: Rodrigo del Prado Santamaria, DTU), their authors as listed on the records. Changes made:
 panels cut out, rescaled, and for the Vietnamese set, outlines of unlabelled panels added by our own code.
 Code: numpy (BSD), rasterio (BSD), onnxruntime (MIT), Pillow (MIT-CMU); for training PyTorch (BSD) and timm (Apache 2.0).
 The thermal networks start from random weights, so no pretrained weights are part of them.
