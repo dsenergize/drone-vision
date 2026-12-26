@@ -57,6 +57,8 @@ data() {
   get "$Z/24676653/files/data.zip/content" "$L/ostrava.zip"
   [ -d "$D/ostrava" ] || $PY -I "$HERE/prepare_ostrava.py" "$L/ostrava.zip" "$D/ostrava"
   [ -d "$D/india" ] || $PY "$HERE/prepare_india.py" "$D/india"
+  get https://ndownloader.figshare.com/files/66172403 "$L/pvdv.zip"      # no licence stated: test only
+  [ -d "$D/pvdv" ] || $PY -I "$HERE/prepare_pvdv.py" "$L/pvdv.zip" "$D/pvdv"
   # synthetic sites and the ImageNet encoder (Keras, Apache-2.0)
   $PY "$HERE/data.py" "$D/synth" 9000
   get https://storage.googleapis.com/tensorflow/keras-applications/mobilenet_v3/weights_mobilenet_v3_large_224_1.0_float_no_top_v2.h5 "$L/encoder.h5"
@@ -78,7 +80,7 @@ train() {
 
 measure() {
   $PY "$HERE/evaluate.py" --model "$OUT" --json "$W/results.json" --data sindos_C="$D/sindos/C" \
-    --data pvis_test="$D/pvis_test" --data pvis_test2="$D/pvis_test2" --data ostrava="$D/ostrava" --data india="$D/india"
+    --data pvis_test="$D/pvis_test" --data pvis_test2="$D/pvis_test2" --data ostrava="$D/ostrava" --data india="$D/india" --data pvdv="$D/pvdv"
 }
 
 case $STEP in

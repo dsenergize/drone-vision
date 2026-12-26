@@ -33,7 +33,7 @@ Other options: `--module-size 2.28x1.13` (metres, optional hint), `--max-memory-
 
 ## Results
 
-**The target of 99.5% of panels found is reached only for thermal images of the site the model was trained on (another flight). On new sites it finds about 90 to 97%.**
+**Measured on sites the model had never seen: every one of 550 panels on a thermal solar farm (8 photos), and 96.5% of 4,051 panels on RGB roofs. The target of 99.5% is met in the thermal test, but that is one site and a small sample. It is not met on RGB roofs. In the first round, a harder thermal source (India) gave only 90.5%.**
 
 A panel counts as found when its outline overlaps the label by at least half (IoU 0.5), one to one. Ranges are 95% intervals, resampled by image. The same modules often appear in several images, so the true uncertainty is larger. "False" is the share of outlines without a labelled module; in brackets, how many of them were *not* marked for review.
 
@@ -43,6 +43,8 @@ Clean results. Each row was measured once, on a frozen model:
 
 | Test set | Model | Images | Panels found | False | IoU | Tables fully correct |
 |---|---|---|---|---|---|---|
+| Thermal solar farm, PV-DV, unseen source † | **version 2 (shipped)** | 8 | **550 / 550 = 100%** (at least 99.3) | 0 | 0.91 | 26 / 26 |
+| the same † | version 1 | 8 | 548 / 550 = 99.6% (98.9–100) | 2 = 0.4% (1) | 0.90 | 24 / 26 = 92% (82–100) |
 | RGB roofs, 3 new PVIS stations (005, 006, 032) | **version 2 (shipped)** | 32 | **3909 / 4051 = 96.5%** (90.7–99.9) | 398 = 9.2% (108) | 0.87 | 116 / 171 = 68% (55–84) |
 | the same | version 1 | 32 | 3904 / 4051 = 96.4% (90.9–100) | 404 = 9.4% (73) | 0.87 | 113 / 171 = 66% (52–85) |
 | RGB roofs, 5 new PVIS stations (022, 024, 028, 030, 031) | version 1 | 90 | 10135 / 10861 = 93.3% (89.9–96.0) | 735 = 6.8% (127) | 0.90 | 292 / 613 = 48% (37–59) |
@@ -52,6 +54,8 @@ Clean results. Each row was measured once, on a frozen model:
 
 \* A few of these images were looked at during development of version 1, so these two rows may be slightly optimistic.
 
+† Labelled by us before any model saw the images; frames chosen evenly over the flight. Tables cut by the photo edge were not scored, which leaves out the most slanted ones. Regular tables, clear contrast, one site. The 99.3% bound treats panels as independent.
+
 After this first round, version 2 was trained with three more RGB stations, more varied thermal ground and sun glare. The errors above guided that work, so version 2 on the same sets is **not** a clean test:
 
 | Set, already used for development | Version 2, panels found | False | Tables fully correct |
@@ -60,8 +64,6 @@ After this first round, version 2 was trained with three more RGB stations, more
 | PVIS, 5 stations | 10203 / 10861 = 93.9% | 778 (256) | 310 / 613 |
 | Ostrava | 175 / 187 = 93.6% | 0 | 16 / 21 |
 | India | 427 / 454 = 94.1% | 0 | 13 / 18 |
-
-There is **no clean test of version 2 on a thermal site it has not seen**. No further public thermal source with module outlines could be reached.
 
 On the three new RGB stations version 2 is no better than version 1, and more of its false outlines are not marked for review (108 against 73).
 
@@ -74,7 +76,7 @@ On the three new RGB stations version 2 is no better than version 1, and more of
 
 ### Does the grid step help?
 
-On the fresh stations the network alone finds 3921 panels with 345 false; with the grid it is 3909 with 398 false. So on single slanted photos the grid does not find more. It provides the tables, rows, columns and review marks. In round one it helped on thermal: India 87.0% without, 90.5% with the grid.
+On the fresh stations the network alone finds 3921 panels with 345 false; with the grid it is 3909 with 398 false. So on single slanted photos the grid does not find more. It provides the tables, rows, columns and review marks. On thermal it helps: PV-DV outlines improve from IoU 0.86 to 0.91, and in round one India went from 87.0% to 90.5% found.
 
 ### Synthetic scenes (not real performance)
 
@@ -93,7 +95,7 @@ Measured on a 4-core cloud machine, not on the target computer.
 
 ### Not tested
 
-A real full mosaic (all real tests use single photos), real repeat flights of one site, the GPU option, the target computer, and how coarse a mosaic may be. The rebuild script was checked step by step, not run from start to end.
+A real full mosaic (all real tests use single photos), real repeat flights of one site, the GPU option, the target computer, and how coarse a mosaic may be. The rebuild script itself has only been syntax-checked: its steps were run by hand, not through the script.
 
 All figures: `results/run1.json` (version 1) and `results/run2.json`.
 
@@ -105,12 +107,13 @@ All figures: `results/run1.json` (version 1) and `results/run2.json`.
 | [Zenodo 23886365](https://doi.org/10.5281/zenodo.23886365), PVIS-10K, Zhang P. et al., Ningbo and Shenzhen, China | rooftop RGB, module polygons | CC BY 4.0 | stations 009, 010, 016, 017, 018, 019, 020, 029, 034: training; 033: validation; 022, 024, 028, 030, 031: first test; 005, 006, 032: second test |
 | [Zenodo 24676653](https://doi.org/10.5281/zenodo.24676653), Kačmařík, Kukuliač, Ostrava, Czechia | rooftop RGB, no module labels | CC BY 4.0 | whole source held out; 8 photos labelled by us for test |
 | [Hugging Face Manishsahu53/Solar-Panel-Thermal-Drone-UAV-Images](https://huggingface.co/datasets/Manishsahu53/Solar-Panel-Thermal-Drone-UAV-Images), India | ground-mount thermal, no module labels | Apache-2.0 | whole source held out; 8 frames labelled by us for test |
+| [figshare 32855822](https://doi.org/10.6084/m9.figshare.32855822), PV-DV | ground-mount thermal, defect labels only | **none stated** | test only, never training; 8 frames labelled by us |
 | Synthetic sites, `panelfinder/synth.py` | 9,000 thermal and RGB tiles | ours | training, tests |
 | MobileNetV3-Large ImageNet weights (Keras Applications) | encoder start weights | Apache-2.0 | start of training |
 
 Changes made to the data: resized, cropped, labels converted to four-corner outlines (Sindos labels are upright boxes; the slanted outlines are derived from them). 101 of the 353 published Sindos files are byte-identical copies, spread over the published training and test parts, so the published split was not used.
 
-Our own labels for the two held-out sources are in `training/labels/`. No image is stored in this repository.
+Our own labels for the three held-out sources are in `training/labels/`. No image is stored in this repository.
 
 Software used at run time: NumPy, SciPy (BSD), OpenCV (Apache-2.0), Rasterio (BSD), ONNX Runtime (MIT). For training also PyTorch and torchvision (BSD).
 
@@ -118,7 +121,8 @@ Looked at and not used:
 
 | Source | Why not |
 |---|---|
-| CTU Prague PVsegmentation, `imr.ciirc.cvut.cz` | host blocked in the build environment; licence not seen |
+| CTU Prague PVsegmentation, `imr.ciirc.cvut.cz` (136 RGB and 74 thermal images with module masks) | the server dropped every connection, also after the host was allowed; licence not seen |
+| DTU PV plant thermography, figshare 29665346 (CC BY 4.0) | files are on `s3q.ait.dtu.dk:9000`, not reachable; no module outlines |
 | Mendeley Data 5jkd8b3zh5 (CC BY 4.0) | the download asks for a browser check; not worked around |
 | Zenodo 17404247, 14644158 (CC BY) | no module outlines |
 | Hugging Face berkimren | copy of the Sindos images; would leak between training and test |
@@ -128,7 +132,13 @@ Looked at and not used:
 
 ## Research track
 
-No research model yet. No suitable research-only dataset with module outlines has been reachable so far.
+There is no research model. No research-only dataset with module outlines could be downloaded, so there was nothing to train it on, and the question whether such data would help is open. If one becomes available, put it in the tile format described in `training/build.sh` and run:
+
+```bash
+EXTRA_DATA="/data/new-set:0.2" OUT=/data/research-panels.onnx bash training/build.sh ~/panels-work train
+```
+
+Keep such weights out of this repository.
 
 ## Rebuild the model
 

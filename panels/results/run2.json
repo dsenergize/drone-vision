@@ -515,5 +515,96 @@
    "peak_memory_gb": 1.09,
    "threads": 3
   }
- ]
+ ],
+ "pvdv_v2": {
+  "images": 8,
+  "sites": 1,
+  "modules": 550,
+  "found": 550,
+  "found_share": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "false": 0,
+  "false_share": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "false_not_flagged": 0,
+  "iou_mean": 0.905,
+  "iou_p5": 0.817,
+  "review_share": 0.0091,
+  "tables": 26,
+  "tables_ok": 26,
+  "tables_share": [
+   1.0,
+   1.0,
+   1.0
+  ],
+  "whole": 7,
+  "whole_ok": 7,
+  "whole_share": [
+   1.0,
+   1.0,
+   1.0
+  ]
+ },
+ "pvdv_v1": {
+  "images": 8,
+  "sites": 1,
+  "modules": 550,
+  "found": 548,
+  "found_share": [
+   0.9964,
+   0.9888,
+   1.0
+  ],
+  "false": 2,
+  "false_share": [
+   0.0036,
+   0.0,
+   0.0111
+  ],
+  "false_not_flagged": 1,
+  "iou_mean": 0.897,
+  "iou_p5": 0.8,
+  "review_share": 0.0018,
+  "tables": 26,
+  "tables_ok": 24,
+  "tables_share": [
+   0.9231,
+   0.8182,
+   1.0
+  ],
+  "whole": 7,
+  "whole_ok": 6,
+  "whole_share": [
+   0.8571,
+   0.6667,
+   1.0
+  ]
+ },
+ "pvdv_raw": {
+  "images": 8,
+  "sites": 1,
+  "modules": 550,
+  "found": 549,
+  "found_share": [
+   0.9982,
+   0.9944,
+   1.0
+  ],
+  "false": 0,
+  "false_share": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "false_not_flagged": 0,
+  "iou_mean": 0.858,
+  "iou_p5": 0.778,
+  "review_share": 0.0
+ }
 }
